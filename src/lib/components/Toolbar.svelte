@@ -10,7 +10,7 @@
 		Folder,
 		Download,
 		Image,
-		Github,
+		// Github,
 	} from "@lucide/svelte";
 
 	let {
@@ -105,12 +105,12 @@
 	<hr class="h-5 w-0 border-l" />
 	<History />
 	<hr class="h-5 w-0 border-l" />
-	<a
-		href="https://github.com/IonutCicio/uml-editor"
-		class="w-10 grid place-items-center"
-	>
-		<Github size={16} />
-	</a>
+	<!-- <a -->
+	<!-- 	href="https://github.com/IonutCicio/uml-editor" -->
+	<!-- 	class="w-10 grid place-items-center" -->
+	<!-- > -->
+	<!-- 	<Github size={16} /> -->
+	<!-- </a> -->
 </div>
 
 <div
