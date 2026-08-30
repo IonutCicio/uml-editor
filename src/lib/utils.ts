@@ -13,207 +13,250 @@ import { writable } from 'svelte/store';
 // import { JointJSUseCase } from "./components/JointJS/JointJSUseCase";
 import { JointJSDashedLine } from "./components/JointJS/JointJSDashedLine";
 
-const cellNamespace = {
-    ...joint.shapes,
-    custom: {
-        JointJSActor,
-        JointJSAssociation,
-        JointJSClass,
-        JointJSGeneralization,
-        JointJSInstanceOf,
-        JointJSLink,
-        JointJSNote,
-        // JointJSObject,
-        // JointJSUseCase,
-        JointJSDashedLine,
-    },
+export const cellNamespace = {
+	...joint.shapes,
+	custom: {
+		JointJSActor,
+		JointJSAssociation,
+		JointJSClass,
+		JointJSGeneralization,
+		JointJSInstanceOf,
+		JointJSLink,
+		JointJSNote,
+		// JointJSObject,
+		// JointJSUseCase,
+		JointJSDashedLine,
+	},
 };
 
 export const graph: joint.dia.Graph = new joint.dia.Graph(
-    {},
-    { cellNamespace },
+	{},
+	{ cellNamespace },
 );
 
 export let pauseGraphToJSON = writable(false);
 
-graph.on("add remove change", function() {
-    if (get(pauseGraphToJSON)) {
-        return;
-    }
+graph.on("add remove change batch:stop", function() {
+	if (get(pauseGraphToJSON)) {
+		return;
+	}
 
-    localStorage.setItem("diagram", JSON.stringify(graph.toJSON()));
+	localStorage.setItem("diagram", JSON.stringify(graph.toJSON()));
 });
 
 
 export const paper: joint.dia.Paper = new joint.dia.Paper({
-    model: graph,
-    background: { color: "white" },
-    cellViewNamespace: cellNamespace,
-    gridSize: get(conf).gridSize,
-    drawGrid: {
-        name: "fixedDot",
-    },
-    defaultRouter: {
-        name: "manhattan",
-        args: {
-            // padding: 20,
-        }
-    },
-    interactive: {
-        labelMove: true,
-        linkMove: true,
-    },
-    snapLinks: true,
-    defaultConnectionPoint: { name: 'anchor' },
-    markAvailable: true,
-    snapLabels: true,
-    linkPinning: false,
+	model: graph,
+	background: { color: "white" },
+	cellViewNamespace: cellNamespace,
+	gridSize: get(conf).gridSize,
+	drawGrid: {
+		name: "fixedDot",
+	},
+	defaultRouter: {
+		name: "manhattan",
+		args: {
+			// padding: 20,
+		}
+	},
+	interactive: {
+		labelMove: true,
+		linkMove: true,
+	},
+	snapLinks: true,
+	defaultConnectionPoint: { name: 'anchor' },
+	markAvailable: true,
+	snapLabels: true,
+	linkPinning: false,
+	// connectionStrategy: function(end, cellView, magnet, coords) {
+	// 	// Find the closest point in your list relative to pointer coordinates
+	// 	const closest = allowedPoints.reduce((nearest, pt) => {
+	// 		const currentDist = Math.hypot(pt.x - coords.x, pt.y - coords.y);
+	// 		const nearestDist = Math.hypot(nearest.x - coords.x, nearest.y - coords.y);
+	// 		return currentDist < nearestDist ? pt : nearest;
+	// 	});
+	//
+	// 	// Override end anchor to snap to the closest point
+	// 	end.anchor = { name: 'topLeft', args: { dx: closest.x, dy: closest.y } };
+	// 	return end;
+	// }
 });
 
 export enum EditorMode {
-    // Paper
-    Panning,
-    Selection,
+	// Paper
+	Panning,
+	Selection,
 
-    // UML Class Diagram
-    DashedLine, // dashed line for AssociationClass or Note
-    Generalization,
 
-    // UML Class Diagram (extensional level)
-    Object,
-    Link,
-    InstanceOf, // dashed line with arrow and "<<instance>>" stereotype
+	// UML Class Diagram
+	Class,
+	Association,
+	Generalization,
+	// DashedLine, // dashed line for AssociationClass or Note
 
-    // UML Use Case Diagram
-    Actor,
-    UseCase,
+	// UML Class Diagram (extensional level)
+	Object,
+	Link,
+	InstanceOf, // dashed line with arrow and "<<instance>>" stereotype
 
-    // Extra
-    Note
+	// UML Use Case Diagram
+	Actor,
+	UseCase,
+
+	// Extra
+	Note
+}
+
+export namespace EditorMode {
+	const SHORTCUT_MAP: Record<EditorMode, string> = {
+		[EditorMode.Panning]: "1",
+		[EditorMode.Selection]: "2",
+		[EditorMode.Class]: "3",
+		[EditorMode.Association]: "4",
+		[EditorMode.Generalization]: "5",
+		[EditorMode.Object]: "",
+		[EditorMode.Link]: "",
+		[EditorMode.InstanceOf]: "",
+		[EditorMode.Actor]: "",
+		[EditorMode.UseCase]: "",
+		[EditorMode.Note]: "0",
+	};
+
+	const REVERSE_SHORTCUT_MAP: Record<string, EditorMode> = Object.fromEntries(
+		Object.entries(SHORTCUT_MAP).map(([mode, shortcut]) => [shortcut, Number(mode)])
+	);
+
+	export function toShortcut(mode: EditorMode): string {
+		return SHORTCUT_MAP[mode];
+	}
+
+	export function fromShortcut(shortcut: string): EditorMode | undefined {
+		return REVERSE_SHORTCUT_MAP[shortcut];
+	}
 }
 
 export function darkenHSL(hslString: string, amount = 20): string {
-    // hsl(h, s%, l%)
-    const match = hslString.match(/hsl\((\d+),\s*([\d.]+)%,\s*([\d.]+)%\)/);
+	// hsl(h, s%, l%)
+	const match = hslString.match(/hsl\((\d+),\s*([\d.]+)%,\s*([\d.]+)%\)/);
 
-    if (!match) {
-        return hslString;
-    }
+	if (!match) {
+		return hslString;
+	}
 
-    let h = parseFloat(match[1]);
-    const s = parseFloat(match[2]);
-    let l = parseFloat(match[3]);
+	let h = parseFloat(match[1]);
+	const s = parseFloat(match[2]);
+	let l = parseFloat(match[3]);
 
-    l = Math.max(0, l - amount);
+	l = Math.max(0, l - amount);
 
-    if (h == 0) {
-        return 'hsl(0, 0%, 30%)';
-    }
+	if (h == 0) {
+		return 'hsl(0, 0%, 30%)';
+	}
 
-    return `hsl(${h}, ${s}%, ${l}%)`;
+	return `hsl(${h}, ${s}%, ${l}%)`;
 }
 
 export function hexToHSL(hex: string): { h: number; s: number; l: number } {
-    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+	const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
 
-    if (!result) {
-        throw new Error("Could not parse Hex Color");
-    }
+	if (!result) {
+		throw new Error("Could not parse Hex Color");
+	}
 
-    const r = parseInt(result[1], 16) / 255;
-    const g = parseInt(result[2], 16) / 255;
-    const b = parseInt(result[3], 16) / 255;
+	const r = parseInt(result[1], 16) / 255;
+	const g = parseInt(result[2], 16) / 255;
+	const b = parseInt(result[3], 16) / 255;
 
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
 
-    let h = 0;
-    let s = 0;
-    let l = (max + min) / 2;
+	let h = 0;
+	let s = 0;
+	let l = (max + min) / 2;
 
-    if (max !== min) {
-        const d = max - min;
+	if (max !== min) {
+		const d = max - min;
 
-        s = l > 0.5
-            ? d / (2 - max - min)
-            : d / (max + min);
+		s = l > 0.5
+			? d / (2 - max - min)
+			: d / (max + min);
 
-        switch (max) {
-            case r:
-                h = (g - b) / d + (g < b ? 6 : 0);
-                break;
-            case g:
-                h = (b - r) / d + 2;
-                break;
-            case b:
-                h = (r - g) / d + 4;
-                break;
-        }
+		switch (max) {
+			case r:
+				h = (g - b) / d + (g < b ? 6 : 0);
+				break;
+			case g:
+				h = (b - r) / d + 2;
+				break;
+			case b:
+				h = (r - g) / d + 4;
+				break;
+		}
 
-        h /= 6;
-    }
+		h /= 6;
+	}
 
-    return {
-        h: Math.round(h * 360),
-        s: Math.round(s * 100),
-        l: Math.round(l * 100)
-    };
+	return {
+		h: Math.round(h * 360),
+		s: Math.round(s * 100),
+		l: Math.round(l * 100)
+	};
 }
 
 export function HSLToHex(hsl: string): string {
-    const result = /hsl\((\d+),\s*([\d.]+)%,\s*([\d.]+)%\)/i.exec(hsl);
+	const result = /hsl\((\d+),\s*([\d.]+)%,\s*([\d.]+)%\)/i.exec(hsl);
 
-    if (!result) {
-        throw new Error("Could not parse Hex Color");
-    }
+	if (!result) {
+		throw new Error("Could not parse Hex Color");
+	}
 
-    let h = parseFloat(result[1]);
-    const s = parseFloat(result[2]);
-    let l = parseFloat(result[3]);
+	let h = parseFloat(result[1]);
+	const s = parseFloat(result[2]);
+	let l = parseFloat(result[3]);
 
-    const hDecimal = l / 100;
-    const a = (s * Math.min(hDecimal, 1 - hDecimal)) / 100;
-    const f = (n: number) => {
-        const k = (n + h / 30) % 12;
-        const color = hDecimal - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+	const hDecimal = l / 100;
+	const a = (s * Math.min(hDecimal, 1 - hDecimal)) / 100;
+	const f = (n: number) => {
+		const k = (n + h / 30) % 12;
+		const color = hDecimal - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
 
-        // Convert to Hex and prefix with "0" if required
-        return Math.round(255 * color)
-            .toString(16)
-            .padStart(2, "0");
-    };
-    return `#${f(0)}${f(8)}${f(4)}`;
+		// Convert to Hex and prefix with "0" if required
+		return Math.round(255 * color)
+			.toString(16)
+			.padStart(2, "0");
+	};
+	return `#${f(0)}${f(8)}${f(4)}`;
 }
 
 export function getBorderColor(color: string): string {
-    // check: white HSL (0% saturation, 100% lightness)
-    if (/hsl\(\d+,\s*0%?,\s*100%?\)/.test(color)) {
-        return "hsl(0, 100%, 0%)";
-    }
+	// check: white HSL (0% saturation, 100% lightness)
+	if (/hsl\(\d+,\s*0%?,\s*100%?\)/.test(color)) {
+		return "hsl(0, 100%, 0%)";
+	}
 
-    return darkenHSL(color, 20);
+	return darkenHSL(color, 20);
 }
 
 
 // TODO: basically make such a method, but you have to specify the rounding method, the gridsize (not take it from conf)
 // And it can be something like "snapToGrid(point, gridSize, Math.ceil)"
 export function snapSize(size: number, gridSize: number, roundingFunction: (n: number) => number): number {
-    return roundingFunction(size / gridSize) * gridSize;
+	return roundingFunction(size / gridSize) * gridSize;
 }
 
 export function snapSizeToClosest(size: number): number {
-    const floorSnap = snapSize(size, get(conf).gridSize, Math.floor);
-    const ceilSnap = snapSize(size, get(conf).gridSize, Math.ceil);
+	const floorSnap = snapSize(size, get(conf).gridSize, Math.floor);
+	const ceilSnap = snapSize(size, get(conf).gridSize, Math.ceil);
 
-    if (size - floorSnap < ceilSnap - size) {
-        return floorSnap;
-    }
+	if (size - floorSnap < ceilSnap - size) {
+		return floorSnap;
+	}
 
-    return ceilSnap;
+	return ceilSnap;
 }
 
 export function lengthToGridEven(size: number): number {
-    return snapSize(size, get(conf).gridSize, Math.ceil);
+	return snapSize(size, get(conf).gridSize, Math.ceil);
 }
 
 
@@ -222,27 +265,27 @@ const ctx = canvas.getContext('2d')!;
 ctx.font = `${get(conf).fontSize}px "Cascadia Code"`;
 
 export interface TextDimensions {
-    width: number;
-    height: number;
+	width: number;
+	height: number;
 }
 
 export function measureText(text: string): TextDimensions {
-    return {
-        width: ctx.measureText(text).width,
-        height: text.split("\n").length * get(conf).fontSize * 1.2,
-    }
+	return {
+		width: ctx.measureText(text).width,
+		height: text.split("\n").length * get(conf).fontSize * 1.2,
+	}
 }
 
 export function exportSVG() {
-    const bbox = paper.getContentBBox();
-    const svg = paper.el.querySelector("svg")?.cloneNode(true);
-    if (!svg || !bbox || !(svg instanceof Element)) {
-        return
-    }
+	const bbox = paper.getContentBBox();
+	const svg = paper.el.querySelector("svg")?.cloneNode(true);
+	if (!svg || !bbox || !(svg instanceof Element)) {
+		return
+	}
 
-    svg.setAttribute('width', `${bbox.width}`);
-    svg.setAttribute('height', `${bbox.height}`);
-    svg.setAttribute('viewBox', `
+	svg.setAttribute('width', `${bbox.width}`);
+	svg.setAttribute('height', `${bbox.height}`);
+	svg.setAttribute('viewBox', `
         ${bbox.x} 
         ${bbox.y} 
         ${bbox.width} 
@@ -250,94 +293,61 @@ export function exportSVG() {
     `);
 
 
-    svg.querySelector('.joint-grid-layer')?.remove();
-    svg.querySelector('.joint-tools-layer')?.remove();
+	svg.querySelector('.joint-grid-layer')?.remove();
+	svg.querySelector('.joint-tools-layer')?.remove();
 
-    const url = URL.createObjectURL(
-        new Blob([new XMLSerializer().serializeToString(svg)], {
-            type: "image/svg+xml;charset=utf-8",
-        }),
-    );
+	const url = URL.createObjectURL(
+		new Blob([new XMLSerializer().serializeToString(svg)], {
+			type: "image/svg+xml;charset=utf-8",
+		}),
+	);
 
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "diagram.svg";
-    a.click();
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = "diagram.svg";
+	a.click();
 
-    URL.revokeObjectURL(url);
+	URL.revokeObjectURL(url);
 }
 
 export function exportJSON() {
-    const url = URL.createObjectURL(
-        new Blob([JSON.stringify(graph.toJSON())], {
-            type: "application/json",
-        }),
-    );
+	const url = URL.createObjectURL(
+		new Blob([JSON.stringify(graph.toJSON())], {
+			type: "application/json",
+		}),
+	);
 
-    const a = document.createElement("a");
-    a.href = url;
-    // TODO: handle filename
-    a.download = "diagram.json";
-    a.click();
+	const a = document.createElement("a");
+	a.href = url;
+	// TODO: handle filename
+	a.download = "diagram.json";
+	a.click();
 }
 
 export function importJSON() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json";
+	const input = document.createElement("input");
+	input.type = "file";
+	input.accept = ".json";
 
-    input.addEventListener("change", async (event: Event) => {
-        const file = (event.target as HTMLInputElement).files?.item(0);
-        if (!file) {
-            return;
-        }
+	input.addEventListener("change", async (event: Event) => {
+		const file = (event.target as HTMLInputElement).files?.item(0);
+		if (!file) {
+			return;
+		}
 
-        try {
-            const text = await file?.text();
-            const json = JSON.parse(text);
+		try {
+			const text = await file?.text();
+			const json = JSON.parse(text);
 
-            graph.fromJSON(json);
-        } catch (err) {
-            alert("Invalid JSON file.");
-            console.error(err);
-        }
-    });
+			graph.fromJSON(json);
+		} catch (err) {
+			alert("Invalid JSON file.");
+			console.error(err);
+		}
+	});
 
-    input.click(); // Must happen inside user event
+	input.click(); // Must happen inside user event
 }
-
-export function clickOutside(node: Node, callback: (node: Event) => void) {
-    return outside(node, "click", callback);
-}
-
-export function tapOutside(node: Node, callback: (node: Event) => void) {
-    return outside(node, "mousedown", callback);
-}
-
-function outside(
-    node: Node,
-    listener: string,
-    callback: (node: Event) => void
-) {
-    const handleClick = (event: Event) => {
-        if (
-            node &&
-            !node.contains(event.target as Node) &&
-            !event.defaultPrevented
-        ) {
-            callback(event);
-        }
-    };
-
-    document.addEventListener(listener, handleClick);
-
-    return {
-        destroy() {
-            document.removeEventListener(listener, handleClick);
-        },
-    };
-}
-
 
 
 

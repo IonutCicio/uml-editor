@@ -2,8 +2,8 @@
 import { writable } from 'svelte/store';
 
 export const conf = writable({
-    gridSize: 16,
-    fontSize: 13
+	gridSize: 16,
+	fontSize: 13
 });
 
 
@@ -31,21 +31,21 @@ export const conf = writable({
 
 // A `WeakResult` contains a usable value which can be decorated with errors.
 export type WeakResult<T, E> = {
-    value: T;
-    error: E;
+	value: T;
+	error: E;
 };
 
 export enum Severity {
-    Error,
-    Warning,
-    Hint,
+	Error,
+	Warning,
+	Hint,
 }
 
 export class Diagnostic {
-    constructor(
-        public readonly message: string,
-        public readonly severity: Severity
-    ) { }
+	constructor(
+		public readonly message: string,
+		public readonly severity: Severity
+	) { }
 }
 
 export type RawString = string;
@@ -65,239 +65,239 @@ const FMT_PASCAL: [RegExp, ErrString] = [/^(?:[A-Z][a-z\d]*)*$/, ""];
 const FMT_PASCAL_LAX: [RegExp, ErrString] = [/^(?:[A-Z][^A-Z]*)*$/, ""];
 
 function checkValue(value: string, diagnostics: [RegExp, ErrString][]): WeakResult<string, ErrString[]> {
-    return {
-        value,
-        error: diagnostics.filter(([regexp, _]) => !regexp.test(value)).map(([_, diagnostic]) => diagnostic)
-    };
+	return {
+		value,
+		error: diagnostics.filter(([regexp, _]) => !regexp.test(value)).map(([_, diagnostic]) => diagnostic)
+	};
 }
 
 export class UMLClass {
-    private constructor(
-        public readonly name: WeakResult<string, ErrString[]>,
-        public readonly attributes: (Attribute | RawString)[],
-        public readonly operations: (Operation | RawString)[]
-    ) { }
+	private constructor(
+		public readonly name: WeakResult<string, ErrString[]>,
+		public readonly attributes: (Attribute | RawString)[],
+		public readonly operations: (Operation | RawString)[]
+	) { }
 
-    public static fromString(string: RawString): UMLClass {
-        // UMLClass.fromString never fails, because `"".split(/\n\n\s*/) -> [""]`.
-        const [class_name, attributes, operations]: RawString[] = string.trim().split(/\n\n\s*/);
+	public static fromString(string: RawString): UMLClass {
+		// UMLClass.fromString never fails, because `"".split(/\n\n\s*/) -> [""]`.
+		const [class_name, attributes, operations]: RawString[] = string.trim().split(/\n\n\s*/);
 
-        return new UMLClass(
-            checkValue(class_name.trim(), [REQ, STR_ALPHANUMERIC, FMT_PASCAL]),
-            attributes && /\S/.test(attributes)
-                ? attributes.trim().split(/\n\s*/).map(Attribute.fromString)
-                : [],
-            operations && /\S/.test(operations)
-                ? operations.trim().split(/\n\s*/).map(Operation.fromString)
-                : []
-        );
-    }
+		return new UMLClass(
+			checkValue(class_name.trim(), [REQ, STR_ALPHANUMERIC, FMT_PASCAL]),
+			attributes && /\S/.test(attributes)
+				? attributes.trim().split(/\n\s*/).map(Attribute.fromString)
+				: [],
+			operations && /\S/.test(operations)
+				? operations.trim().split(/\n\s*/).map(Operation.fromString)
+				: []
+		);
+	}
 }
 
 export class Attribute {
-    private constructor(
-        public readonly name: WeakResult<string, ErrString[]>,
-        public readonly type: WeakResult<string, ErrString[]>,
-        public readonly multiplicity: WeakResult<Multiplicity, ErrString[]>,
-        public readonly identifiers: WeakResult<Identifier, ErrString>[],
-    ) { }
+	private constructor(
+		public readonly name: WeakResult<string, ErrString[]>,
+		public readonly type: WeakResult<string, ErrString[]>,
+		public readonly multiplicity: WeakResult<Multiplicity, ErrString[]>,
+		public readonly identifiers: WeakResult<Identifier, ErrString>[],
+	) { }
 
-    private static readonly REGEXP = new RegExp(
-        [
-            String.raw`^`,
-            String.raw`([^:]*)`,
-            String.raw`:`,
-            String.raw`([^\[\{]*)`,
-            String.raw`(?:\[([^\]]*)\]?)?`,
-            String.raw`((?:[^\{]*\{[^\}]*\}?)*)`,
-            String.raw`.*$`
-        ].join('')
-    );
+	private static readonly REGEXP = new RegExp(
+		[
+			String.raw`^`,
+			String.raw`([^:]*)`,
+			String.raw`:`,
+			String.raw`([^\[\{]*)`,
+			String.raw`(?:\[([^\]]*)\]?)?`,
+			String.raw`((?:[^\{]*\{[^\}]*\}?)*)`,
+			String.raw`.*$`
+		].join('')
+	);
 
-    public static fromString(string: RawString): Attribute | RawString {
-        const match = Attribute.REGEXP.exec(string);
+	public static fromString(string: RawString): Attribute | RawString {
+		const match = Attribute.REGEXP.exec(string);
 
-        if (!match) {
-            return string
-        }
+		if (!match) {
+			return string
+		}
 
-        return new Attribute(
-            checkValue(match[1].trim(), [REQ, STR_WORD, FMT_SNAKE]),
-            checkValue(match[2].trim(), [REQ, FMT_PASCAL_LAX]),
-            match[3]
-                ? Multiplicity.fromString(match[3])
-                : { value: Multiplicity.DEFAULT, error: [] },
-            match[4]
-                ? Array.from(
-                    match[4].matchAll(/\{([^\}]*)\}/gi),
-                    (match) => Identifier.fromString(match[1])
-                )
-                : []
-        );
-    }
+		return new Attribute(
+			checkValue(match[1].trim(), [REQ, STR_WORD, FMT_SNAKE]),
+			checkValue(match[2].trim(), [REQ, FMT_PASCAL_LAX]),
+			match[3]
+				? Multiplicity.fromString(match[3])
+				: { value: Multiplicity.DEFAULT, error: [] },
+			match[4]
+				? Array.from(
+					match[4].matchAll(/\{([^\}]*)\}/gi),
+					(match) => Identifier.fromString(match[1])
+				)
+				: []
+		);
+	}
 
-    public toString(): string {
-        return [
-            [this.name.value, this.type.value].filter(Boolean).join(": "),
-            this.multiplicity.value.toString(),
-            ...this.identifiers.map(({ value }) => value)
-        ].filter(Boolean).join(" ");
-    }
+	public toString(): string {
+		return [
+			[this.name.value, this.type.value].filter(Boolean).join(": "),
+			this.multiplicity.value.toString(),
+			...this.identifiers.map(({ value }) => value)
+		].filter(Boolean).join(" ");
+	}
 }
 
 export class Operation {
-    private constructor(
-        public readonly name: WeakResult<string, ErrString[]>,
-        public readonly parameters: (Parameter | RawString)[],
-        public readonly type?: WeakResult<string, ErrString[]>,
-        public readonly multiplicity?: WeakResult<Multiplicity, ErrString[]>,
-        public readonly identifiers?: WeakResult<Identifier, ErrString>[],
-    ) {
-    }
+	private constructor(
+		public readonly name: WeakResult<string, ErrString[]>,
+		public readonly parameters: (Parameter | RawString)[],
+		public readonly type?: WeakResult<string, ErrString[]>,
+		public readonly multiplicity?: WeakResult<Multiplicity, ErrString[]>,
+		public readonly identifiers?: WeakResult<Identifier, ErrString>[],
+	) {
+	}
 
-    private static readonly REGEXP = new RegExp(
-        [
-            String.raw`^`,
+	private static readonly REGEXP = new RegExp(
+		[
+			String.raw`^`,
 
-            String.raw`([^\(]*)`,
-            String.raw`(?:\(([^\)]*)\))`,
-            String.raw`[^\:]*`,
+			String.raw`([^\(]*)`,
+			String.raw`(?:\(([^\)]*)\))`,
+			String.raw`[^\:]*`,
 
-            String.raw`(?:`,
-            String.raw`:([^\[\{]*)`,
-            String.raw`(?:\[([^\]]*)\]?)?`,
-            String.raw`((?:[^\{]*\{[^\}]*\}?)*)`,
-            String.raw`)?`,
+			String.raw`(?:`,
+			String.raw`:([^\[\{]*)`,
+			String.raw`(?:\[([^\]]*)\]?)?`,
+			String.raw`((?:[^\{]*\{[^\}]*\}?)*)`,
+			String.raw`)?`,
 
-            String.raw`.*$`
-        ].join('')
-    );
+			String.raw`.*$`
+		].join('')
+	);
 
-    public static fromString(string: RawString): Operation | RawString {
-        const match = Operation.REGEXP.exec(string);
+	public static fromString(string: RawString): Operation | RawString {
+		const match = Operation.REGEXP.exec(string);
 
-        if (!match) {
-            return string;
-        }
+		if (!match) {
+			return string;
+		}
 
-        return new Operation(
-            checkValue(match[1].trim(), [REQ, STR_WORD, FMT_SNAKE]),
-            match[2] && /\S/.test(match[2])
-                ? match[2].trim().split(",").map(Parameter.fromString)
-                : [],
-            match[3]
-                ? checkValue(match[3].trim(), [REQ, FMT_PASCAL_LAX])
-                : undefined,
-            match[4]
-                ? Multiplicity.fromString(match[4])
-                : { value: Multiplicity.DEFAULT, error: [] },
-            match[5]
-                ? Array.from(
-                    match[5].matchAll(/\{([^\}]*)\}/gi),
-                    (match) => Identifier.fromString(match[1])
-                )
-                : undefined,
-        );
-    }
+		return new Operation(
+			checkValue(match[1].trim(), [REQ, STR_WORD, FMT_SNAKE]),
+			match[2] && /\S/.test(match[2])
+				? match[2].trim().split(",").map(Parameter.fromString)
+				: [],
+			match[3]
+				? checkValue(match[3].trim(), [REQ, FMT_PASCAL_LAX])
+				: undefined,
+			match[4]
+				? Multiplicity.fromString(match[4])
+				: { value: Multiplicity.DEFAULT, error: [] },
+			match[5]
+				? Array.from(
+					match[5].matchAll(/\{([^\}]*)\}/gi),
+					(match) => Identifier.fromString(match[1])
+				)
+				: undefined,
+		);
+	}
 
-    public toString(): string {
-        return [
-            [
-                `${this.name.value}(${this.parameters.join(", ")})`,
-                [
-                    this.type?.value,
-                    this.multiplicity
-                        ? this.multiplicity.value.toString()
-                        : undefined,
-                    ...(this.identifiers ? this.identifiers.map(({ value }) => value) : [])
-                ].filter(Boolean).join(" ")
-            ].filter(Boolean).join(": "),
-        ].filter(Boolean).join("")
-    }
+	public toString(): string {
+		return [
+			[
+				`${this.name.value}(${this.parameters.join(", ")})`,
+				[
+					this.type?.value,
+					this.multiplicity
+						? this.multiplicity.value.toString()
+						: undefined,
+					...(this.identifiers ? this.identifiers.map(({ value }) => value) : [])
+				].filter(Boolean).join(" ")
+			].filter(Boolean).join(": "),
+		].filter(Boolean).join("")
+	}
 }
 
 export class Parameter {
-    private constructor(
-        public readonly name: WeakResult<string, ErrString[]>,
-        public readonly type: WeakResult<string, ErrString[]>,
-        public readonly multiplicity: WeakResult<Multiplicity, ErrString[]>,
-    ) { }
+	private constructor(
+		public readonly name: WeakResult<string, ErrString[]>,
+		public readonly type: WeakResult<string, ErrString[]>,
+		public readonly multiplicity: WeakResult<Multiplicity, ErrString[]>,
+	) { }
 
-    public static fromString(string: RawString): Parameter | RawString {
-        const match = /^([^:]*):([^\[]*)(?:\[([^\]]*)\]?)?$/.exec(string)
+	public static fromString(string: RawString): Parameter | RawString {
+		const match = /^([^:]*):([^\[]*)(?:\[([^\]]*)\]?)?$/.exec(string)
 
-        if (!match) {
-            return string;
-        }
+		if (!match) {
+			return string;
+		}
 
-        return new Parameter(
-            checkValue(match[1].trim(), [REQ, STR_ALPHANUMERIC, FMT_SNAKE]),
-            checkValue(match[2].trim(), [REQ, FMT_PASCAL_LAX]),
-            match[3]
-                ? Multiplicity.fromString(match[3])
-                : { value: Multiplicity.DEFAULT, error: [] },
-        );
-    }
+		return new Parameter(
+			checkValue(match[1].trim(), [REQ, STR_ALPHANUMERIC, FMT_SNAKE]),
+			checkValue(match[2].trim(), [REQ, FMT_PASCAL_LAX]),
+			match[3]
+				? Multiplicity.fromString(match[3])
+				: { value: Multiplicity.DEFAULT, error: [] },
+		);
+	}
 
-    public toString(): string {
-        return [
-            [this.name.value, this.type.value].filter(Boolean).join(": "),
-            this.multiplicity.value.toString(),
-        ].filter(Boolean).join(" ");
-    }
+	public toString(): string {
+		return [
+			[this.name.value, this.type.value].filter(Boolean).join(": "),
+			this.multiplicity.value.toString(),
+		].filter(Boolean).join(" ");
+	}
 }
 
 export class Multiplicity {
-    private constructor(
-        public readonly lower: number,
-        public readonly upper: number | "*",
-    ) { }
+	private constructor(
+		public readonly lower: number,
+		public readonly upper: number | "*",
+	) { }
 
-    public static readonly DEFAULT: Multiplicity = new Multiplicity(1, 1);
+	public static readonly DEFAULT: Multiplicity = new Multiplicity(1, 1);
 
-    public static fromString(string: string): WeakResult<Multiplicity, string[]> {
-        const match = /^(\d+)\.\.(\d+)$/.exec(string)
-        if (!match) {
-            // TODO: WeakResult | RawString, as match could fail; or try to make it infallible.
-            return { value: Multiplicity.DEFAULT, error: [] };
-        }
+	public static fromString(string: string): WeakResult<Multiplicity, string[]> {
+		const match = /^(\d+)\.\.(\d+)$/.exec(string)
+		if (!match) {
+			// TODO: WeakResult | RawString, as match could fail; or try to make it infallible.
+			return { value: Multiplicity.DEFAULT, error: [] };
+		}
 
-        const lower: number = parseInt(match[1]);
-        const upper = match[2] === "*" ? match[2] : parseInt(match[2]);
+		const lower: number = parseInt(match[1]);
+		const upper = match[2] === "*" ? match[2] : parseInt(match[2]);
 
-        return {
-            value: new Multiplicity(lower, upper),
-            error: [upper !== "*" && lower > upper ? "lower > upper" : ""]
-        };
-    }
+		return {
+			value: new Multiplicity(lower, upper),
+			error: [upper !== "*" && lower > upper ? "lower > upper" : ""]
+		};
+	}
 
-    public toString(): string {
-        return this.lower == 1 && this.upper == 1 ? "" : `[${this.lower}..${this.upper}]`
-    }
+	public toString(): string {
+		return this.lower == 1 && this.upper == 1 ? "" : `[${this.lower}..${this.upper}]`
+	}
 }
 
 export class Identifier {
-    private constructor(
-        public readonly number?: number
-    ) {
-    }
+	private constructor(
+		public readonly number?: number
+	) {
+	}
 
-    public static fromString(string: string): WeakResult<Identifier, string> {
-        const match = /^id(\d+)?$/.exec(string)
+	public static fromString(string: string): WeakResult<Identifier, string> {
+		const match = /^id(\d+)?$/.exec(string)
 
-        if (!match) {
-            return { value: new Identifier(undefined), error: "" };
-        }
+		if (!match) {
+			return { value: new Identifier(undefined), error: "" };
+		}
 
-        const number = match[1] ? parseInt(match[1]) : undefined;
+		const number = match[1] ? parseInt(match[1]) : undefined;
 
-        return {
-            value: new Identifier(number),
-            error: number && number < 1 ? "Number must be > 0" : ""
-        };
-    }
+		return {
+			value: new Identifier(number),
+			error: number && number < 1 ? "Number must be > 0" : ""
+		};
+	}
 
-    public toString(): string {
-        return `{id${this.number !== undefined ? this.number : ""}}`;
-    }
+	public toString(): string {
+		return `{id${this.number !== undefined ? this.number : ""}}`;
+	}
 }

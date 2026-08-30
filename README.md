@@ -78,12 +78,14 @@ You can preview the production build with `npm run preview`.
         - [ ] Make it importable, or save it to localStorage (instead of hardcoding it; in case, just put default values)
         - [ ] Maybe make a menu to edit it!
         - [ ] Rename variable to "diagramConfig" (could it be diagram specific? Yeah, it would be better)
-    6. [ ] Keep history of changes in order to go back and forth (JSON TO STACK)
+    6. [x] Keep history of changes in order to go back and forth (JSON TO
+       STACK) (spoiler! I didn't user JSON hahahaha! It's too slow, it took me
+       way too much to use cloning!)
     7. [x] Remove grid and stuff when exporting JSON (and export just the graph components)
     8. [ ] Add support for exporting only selected items
-    9. [ ] Save history to `localStorage`
-        - [ ] Re-evaluate this... already making the history work is too demading! 
-        - [ ] Maybe one could have "not save change" by default, unless a
+    9. [x] Save history to `localStorage` (I chose NOT to save it in the localStorage! Sorry not sorry, too much performance loss)
+        - [x] Re-evaluate this... already making the history work is too demading! 
+        - [x] Maybe one could have "not save change" by default, unless a
           specific component variable is set to true, like "for this action, do
           save"; nah, it looks like bad design, one should just limit the
           updates in the inspectors to the strictly necessary, and ignore stuff
@@ -140,7 +142,7 @@ You can preview the production build with `npm run preview`.
     13. [x] When pressing Esc, all stuff closes and deselects
         - [x] For now it deselects
         - [ ] It must close menus too
-    14. [ ] Store `zoom` to `localStorage`, load on start
+    14. [x] Store `zoom` to `localStorage`, load on start
     15. [ ] Always on hints under tool selection on usage (small, gray, with `<code></code>` too for some keys like Ctrl), maybe add possiblity disable hints
         - [ ] Maybe it could be a good idea to have "textual" buttons instead
           of icons. Icons are too hard to differentiate for similar stuff (eg.
@@ -194,7 +196,7 @@ You can preview the production build with `npm run preview`.
     - [ ] Generalization
     - [x] Smaller zoom
     - [ ] Diagram title
-    - [ ] Re-introduce localStorage saved zoom at some point! (Even though, one would expect to reload to reset the state, so think about it well)
+    - [x] Re-introduce localStorage saved zoom at some point! (Even though, one would expect to reload to reset the state, so think about it well)
     - [ ] class name background color could be different color of body? 
     - [ ] `autofocus` when inspecting objects (already done for classes)
     - [ ] better association inspection (or different node creation!); doing
@@ -221,3 +223,54 @@ You can preview the production build with `npm run preview`.
         - [ ] If all objects have the same fill color, or same stroke color,
           choose that one as starting color
     - [ ] Selection adds to currently selected cellviews, doesn't replace them (if Ctrl is pressed!)
+	- [ ]  add "copy to clipboard", maybe. Could be useful to copy from one diagram to another. And "paste to clipboard"
+
+
+
+
+
+- [x] ambient.d.ts
+- [ ] app.css
+- [x] app.d.ts
+- [x] app.html
+- [x] lib/
+    - [x] assets/
+    - [ ] components/
+        - [ ] Editor.svelte
+        - [~] Toolbar.svelte
+        - [ ] JointJS/
+            - [ ] ClassResizeTool.ts
+            - [ ] JointJSActor.ts
+            - [~] JointJSAssociation.ts
+            - [~] JointJSClass.ts
+            - [ ] JointJSDashedLine.ts
+            - [~] JointJSGeneralization.ts
+            - [ ] JointJSInstanceOf.ts
+            - [ ] JointJSLink.ts
+            - [ ] JointJSNote.ts
+        - [ ] capabilities/
+            - [~] CopyPaste.svelte
+            - [x] History.svelte
+            - [ ] Linking.svelte
+            - [x] Panning.svelte
+            - [ ] Selection.svelte
+            - [x] Zoom.svelte
+        - [ ] view/
+            - [ ] ColorPicker.svelte
+            - [ ] AssociationInspector.svelte
+            - [x] ClassInspector.svelte
+            - [ ] GeneralizationInspector.svelte
+            - [ ] PropertyInspector.svelte
+    - [~] types/ (PLANNING TO REMOVE)
+        - [~] uml.ts (PLANNING TO REMOVE)
+    - [x] validation/ (REMOVED)
+        - [x] uml.ts (REMOVED)
+    - [x] collections.svelte.ts (REMOVED)
+    - [ ] index.ts _(Maybe I should move `paper`, `graph` and other stuff here...)_
+    - [ ] palette.ts
+    - [ ] utils.ts
+
+view/
+    features/
+    forms/
+    

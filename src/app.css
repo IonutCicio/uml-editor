@@ -23,18 +23,24 @@ button.icon {
     @apply w-10 h-10;
 }
 
-button.selected {
+button.icon.selected {
     @apply bg-gray-200;
 }
 
+button.word {
+	@apply px-1 underline underline-offset-3 hover:bg-white;
+}
+
+button.word.selected {
+    @apply font-bold;
+}
+
 input[type=text] {
-    /* @apply px-3 py-2! rounded-md border border-gray-300; */
     @apply px-2 rounded-md border border-gray-300;
-    /* focus:ring-blue-500 focus:ring-2 transition focus:outline-none */
 }
 
 hr {
-    @apply border-gray-300;
+    @apply border-gray-300 rounded-lg;
 }
 
 code {
