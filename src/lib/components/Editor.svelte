@@ -22,7 +22,7 @@
 	import CopyPaste from "./capabilities/CopyPaste.svelte";
 
 	let paperElement: HTMLElement;
-	let modelDialogElement: HTMLDialogElement;
+	let inspectedCellViewDialogElement: HTMLDialogElement;
 	let isPaperReady: boolean = $state(false);
 
 	let mouseButton: number = $state(0);
@@ -50,15 +50,15 @@
 		isPaperReady = true;
 	});
 
-	$effect(() => {
-		if (!modelDialogElement) {
+	$effect((): void => {
+		if (!inspectedCellViewDialogElement) {
 			return;
 		}
 
-		if (inspectedCellView && !modelDialogElement.open) {
-			modelDialogElement.showModal();
-		} else if (!inspectedCellView && modelDialogElement.open) {
-			modelDialogElement.close();
+		if (inspectedCellView && !inspectedCellViewDialogElement.open) {
+			inspectedCellViewDialogElement.showModal();
+		} else if (!inspectedCellView && inspectedCellViewDialogElement.open) {
+			inspectedCellViewDialogElement.close();
 		}
 	});
 
@@ -172,12 +172,12 @@
 </div>
 
 <dialog
-	bind:this={modelDialogElement}
+	bind:this={inspectedCellViewDialogElement}
 	onclose={(): void => {
 		inspectedCellView = undefined;
 	}}
 	onclick={(event): void => {
-		if (event.target === modelDialogElement) {
+		if (event.target === inspectedCellViewDialogElement) {
 			inspectedCellView = undefined;
 		}
 	}}

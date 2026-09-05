@@ -120,7 +120,7 @@ You can preview the production build with `npm run preview`.
     10. [ ] Where possible (all items selected have the same style), show currently selected style 
     11. [x] Possibility to add / select custom colors
     12. [x] Class, also change divider stroke color
-    13. [ ] Class, separate color for title and body
+    13. [x] Class, separate color for title and body
     14. [ ] Fix association labels
 3. [ ] UX
     1. [x] When creating a class, open the menu of the class (DISCARDED I
@@ -155,11 +155,11 @@ You can preview the production build with `npm run preview`.
     21. [x] Ctrl +, Ctrl - for zoom
     22. [x] Fake class when dragging (not needed anymore, double click to create a class)
     23. [ ] Instructions when opening first time (use `localStorage` to remember to hide), + show help button (show help button could be enough, after github button)
-    24. [ ] Fix double click on association (it both creates a vertex and opens the menu; it works well on labels, but not on edge)
-    25. [ ] Store paper `translation` to `localStorage`, load on start
+    24. [x] Fix double click on association (it both creates a vertex and opens the menu; it works well on labels, but not on edge)
+    25. [x] Store paper `translation` to `localStorage`, load on start
     26. [x] Add shortcut "+" to add attributes in class! (NOT NEEDED ANYMORE! We just have text, text, text! It's way easier to work with).
     27. [x] focus on newly created attribute when adding an attribute (/ operation) (NOT NEEDED ANYMORE! We just have text, text, text).
-    28. [ ] move to center of diagram instead of translate 0 0 (maybe? Also when reloading the page?)
+    28. [x] move to center of diagram instead of translate 0 0 (maybe? Also when reloading the page?)
     29. [ ] highlight currently edited attribute in diagram (maybe one could zoom in the diagram position of the thing)
     30. [x] when exporting svg, remove the ports! (We don't use ports anymore)
     31. [ ] please do the png export
@@ -180,6 +180,7 @@ You can preview the production build with `npm run preview`.
     - [ ] link
     - [ ] instanceOf
     - [ ] 2 toolbar lines: one for objects-like things, one for link-like things... nah
+        - Wait, I was cooking with this one!
     - [ ] global "list of warnings" always visible, or at least you can open, with a
     small number of warnings, to show the errors.
         - [ ] this is made because we don't want the editor to fail if there is some
@@ -197,13 +198,13 @@ You can preview the production build with `npm run preview`.
     - [x] Smaller zoom
     - [ ] Diagram title
     - [x] Re-introduce localStorage saved zoom at some point! (Even though, one would expect to reload to reset the state, so think about it well)
-    - [ ] class name background color could be different color of body? 
+    - [x] class name background color could be different color of body? 
     - [ ] `autofocus` when inspecting objects (already done for classes)
     - [ ] better association inspection (or different node creation!); doing
     everything with the mouse creates problems (eg. you want to inspect the
     association and you create a node!); maybe the node can be created by
     pressing a key when the mouse is in a certain position?
-    - [ ] When opening the association inspector, instead of having
+    - [x] When opening the association inspector, instead of having
     `sourceMultiplicity` and `targetMultiplicity` take the `id` of the target,
     and obtain the classname of the target; then do something like
     `<SourceClassName> role:` and `<TargetClassName> role:`
@@ -273,4 +274,3 @@ You can preview the production build with `npm run preview`.
 view/
     features/
     forms/
-    
