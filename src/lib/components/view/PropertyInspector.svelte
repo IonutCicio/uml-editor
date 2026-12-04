@@ -1,140 +1,260 @@
 <script lang="ts">
 	import * as joint from "@joint/core";
+	import { get } from "svelte/store";
+	import { diagramConfig } from "$lib";
+	import { graph, pauseGraphToJSON } from "$lib/utils";
+	import { contrastRatio } from "$lib/colors";
 	import { JointJSClass } from "../JointJS/JointJSClass";
-	import { JointJSAssociation } from "../JointJS/JointJSAssociation";
-	import { JointJSGeneralization } from "../JointJS/JointJSGeneralization";
 	import ColorPicker from "./ColorPicker.svelte";
 
 	const { cellViews }: { cellViews: joint.dia.CellView[] } = $props();
 
-	let fillColor: string = $state("");
-	let nameFillColor: string = $state("");
-	let strokeColor: string = $state("");
+	const STROKE_STYLES = [
+		{ name: "Solid", value: "", dash: "none" },
+		{ name: "Dashed", value: "8 4", dash: "8 4" },
+		{ name: "Dotted", value: "2 4", dash: "2 4" },
+	];
+	const TEXT_SELECTOR = /^(name|label|text|attribute-|operation-)/;
 
-	$effect((): void => {
-		fillColor = findMajorityValue(cellViews, ["body/fill"]) || "";
-		nameFillColor = findMajorityValue(cellViews, ["nameRect/fill"]) || "";
-		strokeColor =
-			findMajorityValue(cellViews, ["body/stroke", "line/stroke"]) || "";
-	});
+	// Bumped after every change so the derived "common values" are re-read from the models.
+	let tick = $state(0);
 
-	let showFill: boolean = $derived(
-		cellViews.length > 0 &&
-			cellViews.some(
-				(cellView) => cellView.model instanceof JointJSClass,
-			),
+	const models = $derived(cellViews.map((cellView) => cellView.model));
+	const elements = $derived(models.filter((m) => m.isElement()));
+	const links = $derived(models.filter((m) => m.isLink()));
+	const classes = $derived(models.filter((m) => m instanceof JointJSClass));
+
+	const showFill = $derived(elements.length > 0);
+	const showNameFill = $derived(classes.length > 0);
+
+	function strokeOf(model: joint.dia.Cell): string | undefined {
+		return model.attr(model.isLink() ? "line/stroke" : "body/stroke") as string | undefined;
+	}
+	function widthOf(model: joint.dia.Cell): number | undefined {
+		return model.attr(model.isLink() ? "line/strokeWidth" : "body/strokeWidth");
+	}
+	function dashOf(model: joint.dia.Cell): string {
+		const dash = model.attr(model.isLink() ? "line/strokeDasharray" : "body/strokeDasharray");
+		return !dash || dash === "0" || dash === "none" ? "" : String(dash);
+	}
+	function textColorOf(model: joint.dia.Cell): string {
+		const stored = model.get("textColor");
+		if (stored) {
+			return stored;
+		}
+		if (model.isLink()) {
+			const label = (model as joint.dia.Link).labels()[0];
+			return (label?.attrs?.text?.fill as string | undefined) ?? get(diagramConfig).defaultStyle.textColor;
+		}
+		return (
+			model.attr("name/fill") ??
+			model.attr("label/fill") ??
+			get(diagramConfig).defaultStyle.textColor
+		);
+	}
+
+	/** The value shared by every item, or "" when they differ / none apply. */
+	function common<T>(items: joint.dia.Cell[], read: (m: joint.dia.Cell) => T | undefined): T | "" {
+		let result: T | undefined;
+		for (const item of items) {
+			const value = read(item);
+			if (value === undefined || value === null) {
+				return "";
+			}
+			if (result !== undefined && result !== value) {
+				return "";
+			}
+			result = value;
+		}
+		return result ?? "";
+	}
+
+	function track<T>(read: () => T): T {
+		tick;
+		return read();
+	}
+
+	const fill = $derived(track(() => common(elements, (m) => m.attr("body/fill") as string | undefined)));
+	const nameFill = $derived(
+		track(() => common(classes, (m) => m.attr("nameRect/fill") as string | undefined)),
 	);
+	const stroke = $derived(track(() => common(models, strokeOf)));
+	const strokeWidth = $derived(track(() => common(models, widthOf)));
+	const strokeStyle = $derived(track(() => common(models, dashOf)));
+	const textColor = $derived(track(() => common(models, textColorOf)));
 
-	let showStroke: boolean = $derived(
-		cellViews.length > 0 &&
-			cellViews.some(
-				(cellView) =>
-					cellView.model instanceof JointJSClass ||
-					cellView.model instanceof JointJSAssociation ||
-					cellView.model instanceof JointJSGeneralization,
-			),
-	);
-
-	function findMajorityValue(
-		cellViews: joint.dia.CellView[],
-		attributes: string[],
-	): string | undefined {
-		let valuesOccurences: Record<string, number> = {};
-		let majorityValue: string | undefined = undefined;
-		let majorityValueOccurences: number = 0;
-
-		for (const cellView of cellViews) {
-			for (const attribute of attributes) {
-				const value = cellView.model.attr(attribute);
-				if (!value) {
-					continue;
-				}
-
-				const occurences = (valuesOccurences[value] =
-					(valuesOccurences[value] || 0) + 1);
-
-				if (occurences > majorityValueOccurences) {
-					majorityValue = value;
-					majorityValueOccurences = occurences;
+	const lowContrast = $derived.by((): number | undefined => {
+		tick;
+		let worst: number | undefined;
+		for (const model of elements) {
+			const text = textColorOf(model);
+			const backgrounds = [model.attr("body/fill")];
+			if (model instanceof JointJSClass) {
+				backgrounds.push(model.attr("nameRect/fill"));
+			}
+			for (const background of backgrounds) {
+				const ratio = background ? contrastRatio(background, text) : undefined;
+				if (ratio !== undefined && (worst === undefined || ratio < worst)) {
+					worst = ratio;
 				}
 			}
 		}
+		return worst !== undefined && worst < 4.5 ? worst : undefined;
+	});
 
-		return majorityValue;
+	function apply(change: (model: joint.dia.Cell) => void): void {
+		// One history step / one save for the whole multi-cell change.
+		pauseGraphToJSON.set(true);
+		try {
+			for (const model of models) {
+				change(model);
+			}
+		} finally {
+			pauseGraphToJSON.set(false);
+		}
+		graph.trigger("change");
+		tick++;
+	}
+
+	function setStroke(color: string): void {
+		apply((model) => {
+			if (model.isLink()) {
+				model.attr("line/stroke", color);
+			} else {
+				model.attr("body/stroke", color);
+				if (model.attr("nameRect")) {
+					model.attr("nameRect/stroke", color);
+				}
+				if (model.attr("divider")) {
+					model.attr("divider/stroke", color);
+				}
+			}
+		});
+	}
+
+	function setStrokeWidth(width: number): void {
+		apply((model) => {
+			if (model.isLink()) {
+				model.attr("line/strokeWidth", width);
+			} else {
+				model.attr("body/strokeWidth", width);
+				if (model.attr("nameRect")) {
+					model.attr("nameRect/strokeWidth", width);
+				}
+			}
+		});
+	}
+
+	function setStrokeStyle(dash: string): void {
+		apply((model) => {
+			if (model.isLink()) {
+				model.attr("line/strokeDasharray", dash);
+				return;
+			}
+			model.attr("body/strokeDasharray", dash);
+			for (const selector of ["nameRect", "divider"]) {
+				if (model.attr(selector)) {
+					model.attr(`${selector}/strokeDasharray`, dash);
+				}
+			}
+		});
+	}
+
+	function setTextColor(color: string): void {
+		apply((model) => {
+			model.set("textColor", color);
+			if (model.isLink()) {
+				const link = model as joint.dia.Link;
+				link.labels().forEach((label, index) => {
+					link.label(index, { attrs: { text: { fill: color } } });
+				});
+				return;
+			}
+			for (const selector of Object.keys(model.attr() ?? {})) {
+				if (TEXT_SELECTOR.test(selector)) {
+					model.attr(`${selector}/fill`, color);
+				}
+			}
+		});
 	}
 </script>
 
 <div class="flex flex-col gap-2 p-4">
-	<p class="text-sm font-medium! mb-1">Properties</p>
+	<p class="text-sm font-medium! mb-1">
+		Style{cellViews.length > 1 ? ` (${cellViews.length} selected)` : ""}
+	</p>
 
 	{#if showFill}
-		<label for="fillColor">Fill</label>
+		<span class="text-sm">Fill</span>
 		<ColorPicker
-			bind:color={fillColor}
-			onchange={(): void => {
-				for (const cellView of cellViews) {
-					cellView.model.attr("body/fill", fillColor);
-				}
-			}}
-		/>
-
-		<label for="nameFillColor">Name fill</label>
-		<ColorPicker
-			bind:color={nameFillColor}
-			onchange={(): void => {
-				for (const cellView of cellViews) {
-					cellView.model.attr("nameRect/fill", nameFillColor);
-				}
-			}}
+			color={fill}
+			onchange={(color: string): void => apply((m) => m.isElement() && m.attr("body/fill", color))}
 		/>
 	{/if}
 
-	{#if showStroke}
-		<label for="strokeColor">Stroke</label>
+	{#if showNameFill}
+		<span class="text-sm">Name fill</span>
 		<ColorPicker
-			bind:color={strokeColor}
-			onchange={(): void => {
-				for (const cellView of cellViews) {
-					cellView.model.attr("body/stroke", strokeColor);
-					cellView.model.attr("line/stroke", strokeColor);
-				}
-			}}
+			color={nameFill}
+			onchange={(color: string): void =>
+				apply((m) => m instanceof JointJSClass && m.attr("nameRect/fill", color))}
 		/>
-
-		<p class="text-sm font-medium! mb-1">Stroke width</p>
-		<div class="flex justify-between gap-1">
-			{#each [1, 2, 3, 4, 5, 6, 7] as strokeWidth}
-				<button
-					class={`w-6 h-6 bg-white cursor-pointer rounded-none!`}
-					style={`border: ${strokeWidth}px solid black;`}
-					aria-label={`strokeWidth-${strokeWidth}`}
-					onclick={(): void => {
-						for (const cellView of cellViews) {
-							if (cellView.model instanceof JointJSClass) {
-								cellView.model.attr(
-									"body/strokeWidth",
-									strokeWidth,
-								);
-							} else {
-								cellView.model.attr(
-									"line/strokeWidth",
-									strokeWidth,
-								);
-							}
-						}
-					}}
-				>
-				</button>
-			{/each}
-		</div>
 	{/if}
+
+	<span class="text-sm">Stroke</span>
+	<ColorPicker color={stroke} onchange={setStroke} />
+
+	<span class="text-sm">Text color</span>
+	<ColorPicker color={textColor} onchange={setTextColor} />
+
+	{#if lowContrast !== undefined}
+		<p class="text-xs text-amber-700" role="alert">
+			Low contrast ({lowContrast.toFixed(1)}:1)
+		</p>
+	{/if}
+
+	<p class="text-sm font-medium! mb-1">Stroke width</p>
+	<div class="flex justify-between gap-1" role="group" aria-label="Stroke width">
+		{#each [1, 2, 3, 4, 5, 6, 7] as width}
+			<button
+				type="button"
+				class="w-6 h-6 cursor-pointer rounded-none! {strokeWidth === width
+					? 'bg-sky-200 ring-2 ring-sky-500'
+					: 'bg-white'}"
+				style={`border: ${width}px solid black;`}
+				aria-label={`strokeWidth-${width}`}
+				aria-pressed={strokeWidth === width}
+				onclick={(): void => setStrokeWidth(width)}
+			></button>
+		{/each}
+	</div>
+
+	<p class="text-sm font-medium! mb-1">Stroke style</p>
+	<div class="flex gap-1" role="group" aria-label="Stroke style">
+		{#each STROKE_STYLES as style}
+			<button
+				type="button"
+				class="h-6 w-10 cursor-pointer rounded-none! flex items-center justify-center {strokeStyle ===
+				style.value
+					? 'bg-sky-200 ring-2 ring-sky-500'
+					: 'bg-white'}"
+				title={style.name}
+				aria-label={style.name}
+				aria-pressed={strokeStyle === style.value}
+				onclick={(): void => setStrokeStyle(style.value)}
+			>
+				<svg width="32" height="4" aria-hidden="true">
+					<line
+						x1="0"
+						y1="2"
+						x2="32"
+						y2="2"
+						stroke="black"
+						stroke-width="2"
+						stroke-dasharray={style.dash}
+					/>
+				</svg>
+			</button>
+		{/each}
+	</div>
 </div>
-
-<!-- //const strokeStyles = [ -->
-<!-- //    { name: "Solid Thick", value: "0" }, -->
-<!-- //    { name: "Dashed", value: "8 8" }, -->
-<!-- //    { name: "Long Dashed", value: "15 5" }, -->
-<!-- //    { name: "Dense Dashed", value: "20 2" }, -->
-<!-- //    { name: "Dotted", value: "2 5" }, -->
-<!-- //    { name: "Sparse Dotted", value: "2 10" }, -->
-<!-- //]; -->

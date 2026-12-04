@@ -26,6 +26,7 @@ import { JointJSNote } from "./components/JointJS/JointJSNote";
 import { JointJSAssociation } from "./components/JointJS/JointJSAssociation";
 import { JointJSGeneralization } from "./components/JointJS/JointJSGeneralization";
 import ClassInspector from "./components/view/ClassInspector.svelte";
+import Alignment from "./components/capabilities/Alignment.svelte";
 import AssociationInspector from "./components/view/AssociationInspector.svelte";
 
 /** Creates a blank element; used on double click on the paper, per editor mode. */
@@ -112,3 +113,7 @@ menuItems.push(
 	{ icon: Download, label: "Save project JSON", shortcut: "Ctrl + S", function: exportJSON },
 	{ icon: Image, label: "Export SVG", shortcut: "Ctrl + E", function: exportSVG },
 );
+
+// --- Feature E: selection ---
+panels.push(Alignment);
+// --- End Feature E ---

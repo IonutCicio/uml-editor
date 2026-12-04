@@ -105,10 +105,14 @@
 	});
 
 	paper.on("blank:pointerclick", (event: joint.dia.Event): void => {
-		if (event.button === 0) {
+		if (event.button === 0 && !manualSelectionMode) {
 			selectedCellViews = [];
 		}
 	});
+
+	// Rubber-band state: the fixed corner where the drag started.
+	let rubberStart: { x: number; y: number } = { x: 0, y: 0 };
+	let rubberAdditive: boolean = false;
 
 	paper.on(
 		"blank:pointerdown",
@@ -122,9 +126,14 @@
 				return;
 			}
 
+			rubberAdditive =
+				!!(manualSelectionMode || event.shiftKey || event.ctrlKey || event.metaKey);
+			rubberStart = { x, y };
+
 			$pauseGraphToJSON = true;
 			selectionRectangle.addTo(graph);
 			selectionRectangle.position(x, y);
+			selectionRectangle.size(0, 0);
 			selectionRectangle.attr({
 				body: {
 					width: 0,
@@ -138,13 +147,21 @@
 	paper.on(
 		"blank:pointermove",
 		(_event: joint.dia.Event, x: number, y: number): void => {
-			if (editorMode !== EditorMode.Selection || mouseButton !== 0) {
+			if (
+				editorMode !== EditorMode.Selection ||
+				mouseButton !== 0 ||
+				!graph.getCell(selectionRectangle.id)
+			) {
 				return;
 			}
 
-			const width = Math.max(x - selectionRectangle.position().x, 0);
-			const height = Math.max(y - selectionRectangle.position().y, 0);
+			// Normalize so that dragging up and/or left works too.
+			const left = Math.min(x, rubberStart.x);
+			const top = Math.min(y, rubberStart.y);
+			const width = Math.abs(x - rubberStart.x);
+			const height = Math.abs(y - rubberStart.y);
 
+			selectionRectangle.position(left, top);
 			selectionRectangle.size(width, height);
 			selectionRectangle.attr({ body: { width, height } });
 		},
@@ -158,13 +175,21 @@
 			return;
 		}
 
-		selectedCellViews = paper
+		const found = paper
 			.findCellViewsInArea(selectionRectangle.getBBox(), {
 				strict: false,
 			})
 			.filter((cellView) => cellView.model != selectionRectangle);
 
+		selectedCellViews = rubberAdditive
+			? [
+					...selectedCellViews,
+					...found.filter((cellView) => !selectedCellViews.includes(cellView)),
+				]
+			: found;
+
 		selectionRectangle.remove();
+		$pauseGraphToJSON = false;
 	});
 
 	let selectionStartPosition: { x: number; y: number } = { x: 0, y: 0 };
