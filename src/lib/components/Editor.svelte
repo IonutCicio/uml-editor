@@ -1,16 +1,26 @@
 <script lang="ts">
 	import * as joint from "@joint/core";
 	import { EditorMode, paper, graph } from "$lib/utils";
-	import { exportJSON, exportSVG, importJSON } from "$lib/io";
+	import {
+		exportJSON,
+		exportSVG,
+		exportPNG,
+		importJSON,
+		selection,
+		settingsOpen,
+		helpOpen,
+	} from "$lib/io";
 	import { diagramConfig } from "$lib";
 	import { elementFactories, inspectors, panels } from "$lib/registry";
 	import Toolbar from "./Toolbar.svelte";
 	import Selection from "./capabilities/Selection.svelte";
 	import Panning from "./capabilities/Panning.svelte";
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import Linking from "./capabilities/Linking.svelte";
 	import PropertyInspector from "./view/PropertyInspector.svelte";
 	import CopyPaste from "./capabilities/CopyPaste.svelte";
+	import SettingsDialog from "./view/SettingsDialog.svelte";
+	import HelpDialog from "./view/HelpDialog.svelte";
 
 	let paperElement: HTMLElement;
 	let inspectedCellViewDialogElement: HTMLDialogElement;
@@ -56,21 +66,44 @@
 
 		if (inspectedCellView && !inspectedCellViewDialogElement.open) {
 			inspectedCellViewDialogElement.showModal();
+			// Autofocus the first field of whatever inspector gets rendered.
+			tick().then((): void => {
+				inspectedCellViewDialogElement
+					?.querySelector<HTMLElement>("input, textarea, select")
+					?.focus();
+			});
 		} else if (!inspectedCellView && inspectedCellViewDialogElement.open) {
 			inspectedCellViewDialogElement.close();
 		}
 	});
 
+	$effect((): void => {
+		$selection = selectedCellViews;
+	});
+
 	function handleKeydown(event: KeyboardEvent): void {
+		if (event.key === "Escape") {
+			document
+				.querySelectorAll<HTMLElement>(":popover-open")
+				.forEach((element) => element.hidePopover());
+			$settingsOpen = false;
+			$helpOpen = false;
+			inspectedCellView = undefined;
+		}
+
 		if (event.ctrlKey || event.metaKey) {
 			if (event.key === "s") {
 				event.preventDefault();
 				exportJSON();
 			}
 
-			if (event.key === "e") {
+			if (event.key.toLowerCase() === "e") {
 				event.preventDefault();
-				exportSVG();
+				if (event.shiftKey) {
+					exportPNG();
+				} else {
+					exportSVG();
+				}
 			}
 
 			if (event.key === "i") {
@@ -133,6 +166,9 @@
 		);
 	}}
 />
+
+<SettingsDialog />
+<HelpDialog />
 
 {#if isPaperReady}
 	<Selection bind:selectedCellViews bind:editorMode bind:mouseButton />

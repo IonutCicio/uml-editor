@@ -2,8 +2,28 @@
 
 ## Usage
 
-> [!WARNING]
-> Read this instructions before using to use it in the best way.
+The first visit opens the built-in help; reopen it with the `?` button in the toolbar.
+
+**Modes** (toolbar or key): Panning `1`, Selection `2`, Class `3`, Association `4`, Generalization `5`, Note `0`. A hint line under the toolbar explains the current mode.
+
+- Double click on the paper to create an element (class by default, note in Note mode).
+- Right click an element to inspect/edit it. `Esc` deselects and closes menus and dialogs.
+- `Shift`/`Ctrl` + click multi-selects; middle mouse drag pans; `Ctrl` + `+`/`-` zooms.
+- Links: pick Association/Generalization, click the source class, then the target class.
+- `Ctrl+C` / `Ctrl+V` copy and paste at the mouse position (also across tabs, through the system clipboard); `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo.
+
+**Class definition syntax** (name, blank line, attributes, blank line, operations):
+
+```
+Person
+
+name: String
+age: Integer [0..1]
+
+greet(other: Person): String
+```
+
+**Export / import**: set the diagram title in the toolbar (it names the files). `Ctrl+S` saves project JSON, `Ctrl+I` imports it (older plain graph JSON also works), `Ctrl+E` exports SVG, `Ctrl+Shift+E` exports PNG. With a selection, the menu also offers "Export selection" as SVG/PNG/JSON. Fonts, grid size and default colors live in the Settings dialog (config can be exported/imported as JSON).
 
 
 ## Contributing
