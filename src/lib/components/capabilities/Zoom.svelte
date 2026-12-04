@@ -2,7 +2,7 @@
 	import { paper } from "$lib/utils";
 	import * as joint from "@joint/core";
 	import { Scan, ZoomIn, ZoomOut } from "@lucide/svelte";
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 
 	let zoom: number = $state(100);
 	let zoomX: number = 0;
@@ -28,43 +28,42 @@
 		}
 	});
 
-	function updateZoomWithDelta(x: number, y: number, delta: number): void {
-		zoom = Math.min(Math.max(zoom + delta * 10, MIN_ZOOM), MAX_ZOOM);
-		zoomX = x;
-		zoomY = y;
-	}
-
-	function resetView(): void {
+	async function resetView(): Promise<void> {
 		zoom = 100;
+		// The zoom effect re-centres around the last pointer position: let it run
+		// first, then put the origin back.
+		await tick();
+		paper.scale(1);
 		paper.translate(0, 0);
 	}
 
-	paper.on(
-		"blank:mousewheel",
-		(
-			event: joint.dia.Event,
-			_x: number,
-			_y: number,
-			delta: number,
-		): void => {
-			event.preventDefault();
-			updateZoomWithDelta(event.clientX || 0, event.clientY || 0, delta);
-		},
-	);
+	/** Wheel / two-finger scroll pans; Ctrl + wheel and trackpad pinch (wheel with ctrlKey) zoom around the pointer. */
+	function onWheel(event: WheelEvent): void {
+		event.preventDefault();
+		if (event.ctrlKey || event.metaKey) {
+			const factor: number = Math.exp(-event.deltaY * 0.01);
+			const next: number = Math.min(Math.max(Math.round(zoom * factor), MIN_ZOOM), MAX_ZOOM);
+			// Always move at least one step so slow pinches are not swallowed by rounding.
+			const target: number =
+				next === Math.round(zoom) && factor !== 1
+					? Math.min(Math.max(zoom + (factor > 1 ? 1 : -1), MIN_ZOOM), MAX_ZOOM)
+					: next;
+			zoomX = event.clientX;
+			zoomY = event.clientY;
+			zoom = target;
+			return;
+		}
 
-	paper.on(
-		"element:mousewheel link:mousewheel",
-		(
-			_elementView: joint.dia.ElementView,
-			event: joint.dia.Event,
-			_x: number,
-			_y: number,
-			delta: number,
-		): void => {
-			event.preventDefault();
-			updateZoomWithDelta(event.clientX || 0, event.clientY || 0, delta);
-		},
-	);
+		const unit: number = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? paper.el.clientHeight : 1;
+		const { tx, ty } = paper.translate();
+		paper.translate(tx - event.deltaX * unit, ty - event.deltaY * unit);
+	}
+
+	onMount((): (() => void) => {
+		const element: HTMLElement = paper.el;
+		element.addEventListener("wheel", onWheel, { passive: false });
+		return (): void => element.removeEventListener("wheel", onWheel);
+	});
 
 	paper.on("translate", (tx: number, ty: number): void => {
 		localStorage.setItem("paperTranslate", JSON.stringify({ tx, ty }));
@@ -129,7 +128,7 @@
 />
 
 <button
-	class="grid place-items-center rounded-md w-7 h-7 hover:bg-gray-MAX_ZOOM"
+	class="grid place-items-center rounded-md w-7 h-7 hover:bg-gray-200"
 	onclick={(): void => {
 		zoom = Math.max(MIN_ZOOM, zoom - 10);
 	}}

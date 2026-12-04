@@ -2,11 +2,10 @@ import * as joint from "@joint/core";
 
 // Note: this is only for autocomplete, jointjs handles them internally
 
-export interface IUMLClass extends joint.dia.Element {
+// (a type alias: an interface overriding `get` is incompatible with Element's generic `get`)
+export type IUMLClass = joint.dia.Element & {
     update(): void;
-
-    get(key: "definition"): string;
-}
+};
 
 export interface IUMLLink extends joint.dia.Link {
     update(): void;
@@ -16,13 +15,9 @@ export interface IUMLLink extends joint.dia.Link {
     get(key: "targetMultiplicity"): string;
 }
 
-// get(key: "name"): string;
-// get(key: "attributes"): UMLAttribute[];
-// get(key: "operations"): UMLOperation[];
-
-// TODO: No IUMLStuff... maybe?
-// Just a big ass UMLClass(definition) <- this is a string! and "could possibly return a class"
-// And, also, we could have something like .toString() for operations, or stuff like that...
-
-
-
+/** One end of an association (for role-aware inspectors). */
+export interface UMLRole {
+    name: string;
+    multiplicity: string;
+    identifiers: string;
+}

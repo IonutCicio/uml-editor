@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 *:not(tspan) {
-    font-family: 'Cascadia Code';
+    font-family: var(--diagram-font, 'Cascadia Code');
     font-weight: 300;
     font-size: 13px;
 }

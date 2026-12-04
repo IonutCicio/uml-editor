@@ -1,20 +1,21 @@
 import type { IUMLLink } from "$lib/types/uml";
-import { conf } from "$lib";
+import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import * as joint from "@joint/core";
-import { lengthToGridEven, measureText } from "$lib/utils";
+import { installLinkHooks, nameLabel, setLabelsIfChanged } from "./JointJSLink";
 
 export const JointJSDashedLine = joint.dia.Link.define(
     "custom.JointJSDashedLine",
     {
         ...joint.dia.Link.prototype.defaults,
         attrs: {
-            name: "link",
             line: {
                 connection: true,
                 stroke: "black",
-                "stroke-dasharray": "3", // 5.5
-                strokeWidth: 2,
+                "stroke-dasharray": "5 3",
+                strokeWidth: 1,
+                sourceMarker: null,
+                targetMarker: null,
                 fill: "none"
             },
             wrapper: {
@@ -22,21 +23,7 @@ export const JointJSDashedLine = joint.dia.Link.define(
                 strokeWidth: 20
             }
         },
-        labels: [
-            {
-                position: 0.5,
-                attrs: {
-                    text: {
-                        "font-size": get(conf).fontSize,
-                        "font-style": "italic"
-                    },
-                    rect: {
-                        fill: "white",
-                        stroke: "white",
-                    }
-                }
-            },
-        ]
+        labels: []
     },
     {
         markup: [
@@ -61,24 +48,13 @@ export const JointJSDashedLine = joint.dia.Link.define(
 
         initialize: function(this: IUMLLink) {
             joint.dia.Link.prototype.initialize.apply(this, arguments as any);
-            this.on("change:name", this.update);
+            this.on("change:name change:router change:source change:target", this.update);
+            installLinkHooks(this, () => this.update());
             this.update();
         },
 
         update: function(this: IUMLLink) {
-            const name = this.get("name") || "link";
-            const nameLabelLength = lengthToGridEven(measureText(name).width);
-
-            this.label(0, {
-                attrs: {
-                    text: { text: name },
-                    rect: {
-                        x: - nameLabelLength / 2,
-                        width: nameLabelLength
-                    }
-                }
-            });
-
+            setLabelsIfChanged(this, nameLabel(this, this.get("name") || "", { fontStyle: "italic" }));
         }
     }
 );

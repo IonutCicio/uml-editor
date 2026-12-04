@@ -1,4 +1,4 @@
-import { conf } from "$lib";
+import { diagramConfig } from "$lib";
 import * as joint from "@joint/core";
 import { get } from "svelte/store";
 
@@ -21,8 +21,8 @@ export const ClassResizeTool = joint.elementTools.Control.extend({
     },
     setPosition: function(view: joint.dia.ElementView, coordinates: joint.dia.Point) {
         view.model.resize(
-            coordinates.x - get(conf).gridSize * 2,
-            coordinates.y - get(conf).gridSize * 2
+            coordinates.x - get(diagramConfig).gridSize * 2,
+            coordinates.y - get(diagramConfig).gridSize * 2
         );
     }
 });

@@ -4,16 +4,12 @@
 		EditorMode,
 		graph,
 		paper,
-		pauseGraphToJSON,
 		snapSizeToClosest,
 	} from "$lib/utils";
-	import { JointJSAssociation } from "../JointJS/JointJSAssociation";
-	import { JointJSClass } from "../JointJS/JointJSClass";
-	import { conf } from "$lib";
+	import { transact } from "$lib/history";
+	import { diagramConfig } from "$lib";
 	import { get } from "svelte/store";
-	import { JointJSGeneralization } from "../JointJS/JointJSGeneralization";
-
-	// TODO: vertices, unless really close to an element point
+	import { linkFactories } from "$lib/registry";
 
 	let {
 		editorMode = $bindable(),
@@ -21,34 +17,52 @@
 		editorMode: EditorMode;
 	} = $props();
 
-	let isInLinkingMode: boolean = $derived(
-		editorMode === EditorMode.Association ||
-			editorMode === EditorMode.Generalization,
-	);
+	// A mode is a linking mode iff it has an entry in `linkFactories` (see registry.ts).
+	let isInLinkingMode: boolean = $derived(editorMode in linkFactories);
 
 	type Direction = "top" | "bottom" | "left" | "right";
 
 	interface Coordinates {
 		id: string | number;
-		direction: Direction;
+		/** Undefined when the end is attached to a link (its midpoint). */
+		direction?: Direction;
 		dx: string | number;
 		dy: string | number;
+		isLink: boolean;
+		/** Absolute position of the anchor. */
+		x: number;
+		y: number;
+		/** Distance between the cursor and the anchor / closest point. */
+		cursorDistance: number;
 	}
+
+	interface Point {
+		x: number;
+		y: number;
+	}
+
+	const OPPOSITE: Record<Direction, Direction> = {
+		top: "bottom",
+		bottom: "top",
+		left: "right",
+		right: "left",
+	};
 
 	let previewLink: joint.shapes.standard.Link | undefined = undefined;
 	let temporaryPreviewCoordinates: Coordinates | undefined = undefined;
 	let previewSource: Coordinates | undefined = undefined;
+	let vertices: Point[] = [];
+	let lastCursor: Point = { x: 0, y: 0 };
 
 	function resetPreview(): void {
 		if (previewLink) {
-			$pauseGraphToJSON = true;
 			previewLink.remove();
 			previewLink = undefined;
-			$pauseGraphToJSON = false;
 		}
 
 		temporaryPreviewCoordinates = undefined;
 		previewSource = undefined;
+		vertices = [];
 	}
 
 	$effect(() => {
@@ -57,94 +71,90 @@
 		}
 	});
 
-	function getClosestClass(x: number, y: number): joint.dia.Element | null {
-		const point = new joint.g.Point(x, y);
-
-		let closestElement = null;
-		let minDistance = Infinity;
-
-		graph
-			.getElements()
-			.filter((el) => el instanceof JointJSClass)
-			.forEach((el) => {
-				const distance = point.distance(
-					el.getBBox().pointNearestToPoint(point),
-				);
-
-				if (distance < minDistance) {
-					minDistance = distance;
-					closestElement = el;
-				}
-			});
-
-		return closestElement;
+	function anchorOf(c: Coordinates) {
+		return c.isLink
+			? { name: "connectionRatio", args: { ratio: 0.5 } }
+			: { name: "topLeft", args: { dx: c.dx, dy: c.dy } };
 	}
 
-	function closestPoint() {}
-
-	function handleMouseMove(event: MouseEvent): void {
-		$pauseGraphToJSON = true;
-
-		if (!isInLinkingMode) {
-			return;
+	// Closest cell (element or link) the current factory can connect: any valid
+	// source while choosing the source, otherwise any valid target for the source.
+	function getClosestCell(point: joint.g.Point): joint.dia.Cell | null {
+		const factory = linkFactories[editorMode];
+		if (!factory) {
+			return null;
 		}
+		const source = previewSource
+			? graph.getCell(previewSource.id)
+			: undefined;
+		const canConnect = (cell: joint.dia.Cell): boolean =>
+			cell !== previewLink &&
+			(source
+				? factory.canConnect(source, cell)
+				: factory.canConnect(cell, null));
 
-		if (previewLink) {
-			previewLink.remove();
-			previewLink = undefined;
-		}
+		let closest: joint.dia.Cell | null = null;
+		let minDistance = Infinity;
 
-		let mouseLocalPoint = paper.clientToLocalPoint({
-			x: event.clientX || 0,
-			y: event.clientY || 0,
+		graph.getCells().filter(canConnect).forEach((cell) => {
+			let distance = Infinity;
+			if (cell.isLink()) {
+				const view = paper.findViewByModel(cell) as joint.dia.LinkView | null;
+				const nearest = view?.getClosestPoint(point);
+				if (nearest) {
+					distance = point.distance(nearest);
+				}
+			} else {
+				distance = point.distance(
+					(cell as joint.dia.Element).getBBox().pointNearestToPoint(point),
+				);
+			}
+
+			if (distance < minDistance) {
+				minDistance = distance;
+				closest = cell;
+			}
 		});
 
-		let localPoint = paper.clientToLocalPoint({
-			x: event.clientX || 0,
-			y: event.clientY || 0,
-		});
+		return closest;
+	}
 
-		const closestObj = getClosestClass(localPoint.x, localPoint.y);
-		if (!closestObj) {
-			return;
+	function coordinatesFor(cell: joint.dia.Cell, cursor: joint.g.Point): Coordinates | undefined {
+		if (cell.isLink()) {
+			const view = paper.findViewByModel(cell) as joint.dia.LinkView | null;
+			const middle = view?.getPointAtRatio(0.5);
+			if (!view || !middle) {
+				return undefined;
+			}
+			return {
+				id: cell.id,
+				dx: 0,
+				dy: 0,
+				isLink: true,
+				x: middle.x,
+				y: middle.y,
+				cursorDistance: cursor.distance(view.getClosestPoint(cursor)),
+			};
 		}
 
-		const objectCell = graph.getCell(closestObj);
+		const { gridSize } = get(diagramConfig);
+		const { x: x1, y: y1, width, height } = (cell as joint.dia.Element).getBBox();
 
-		let x1 = objectCell.getBBox().x;
-		let y1 = objectCell.getBBox().y;
-		let width1 = objectCell.getBBox().width;
-		let height1 = objectCell.getBBox().height;
-
-		let points = [];
-		for (let x = x1; x <= x1 + width1; x += get(conf).gridSize) {
+		const points: [number, number][] = [];
+		for (let x = x1; x <= x1 + width; x += gridSize) {
 			points.push([x, y1]);
-			points.push([x, y1 + height1]);
+			points.push([x, y1 + height]);
 		}
-
-		for (
-			let y = y1 + get(conf).gridSize;
-			y < y1 + height1;
-			y += get(conf).gridSize
-		) {
+		for (let y = y1 + gridSize; y < y1 + height; y += gridSize) {
 			points.push([x1, y]);
-			points.push([x1 + width1, y]);
+			points.push([x1 + width, y]);
 		}
 
-		function distance(
-			x1: number,
-			y1: number,
-			x2: number,
-			y2: number,
-		): number {
-			return Math.sqrt(Math.pow(x1 - x2, 2) + Math.pow(y1 - y2, 2));
-		}
+		const dist = (px: number, py: number): number =>
+			Math.hypot(px - cursor.x, py - cursor.y);
 
-		let [closestX, closestY] = points.reduce(([minX, minY], [x, y]) =>
-			distance(minX, minY, mouseLocalPoint.x, mouseLocalPoint.y) <
-			distance(x, y, mouseLocalPoint.x, mouseLocalPoint.y)
-				? [minX, minY]
-				: [x, y],
+		const [closestX, closestY] = points.reduce((best, p) =>
+			dist(best[0], best[1]) < dist(p[0], p[1]) ? best : p,
 		);
 
 		let dx: number | string = closestX - x1;
@@ -154,74 +164,122 @@
 		if (closestX === x1) {
 			direction = "left";
 			dx = "0%";
-		} else if (closestX === x1 + width1) {
+		} else if (closestX === x1 + width) {
 			direction = "right";
 			dx = "100%";
 		} else if (closestY === y1) {
 			direction = "top";
 			dy = "0%";
-		} else if (closestY === y1 + height1) {
+		} else if (closestY === y1 + height) {
 			direction = "bottom";
 			dy = "100%";
 		}
 
-		temporaryPreviewCoordinates = { id: closestObj.id, direction, dx, dy };
+		return {
+			id: cell.id,
+			direction,
+			dx,
+			dy,
+			isLink: false,
+			x: closestX,
+			y: closestY,
+			cursorDistance: dist(closestX, closestY),
+		};
+	}
 
-		if (!previewLink) {
-			previewLink = new joint.shapes.standard.Link();
-			previewLink.addTo(graph);
+	// In the target phase, a cursor far from the closest perimeter point means
+	// "add a vertex here" instead of "finish the link".
+	function isFar(c: Coordinates | undefined): boolean {
+		if (!previewSource || !c) {
+			return false;
+		}
+		// A click inside the candidate target always finishes the link, however far
+		// it is from the border; only clicks on empty paper add vertices.
+		const cell = graph.getCell(c.id);
+		if (cell?.isElement() && cell.getBBox().containsPoint(lastCursor)) {
+			return false;
+		}
+		return c.cursorDistance > 2 * get(diagramConfig).gridSize;
+	}
+
+	function snappedCursor(): Point {
+		return {
+			x: snapSizeToClosest(lastCursor.x),
+			y: snapSizeToClosest(lastCursor.y),
+		};
+	}
+
+	function routerFor(source: Coordinates, target: Coordinates | undefined) {
+		if (source.isLink || target?.isLink) {
+			return undefined; // straight line to the midpoint of a link
+		}
+		return {
+			name: "manhattan",
+			args: {
+				startDirections: [source.direction],
+				endDirections: target
+					? [target.direction]
+					: undefined,
+			},
+		};
+	}
+
+	function handleMouseMove(event: MouseEvent): void {
+		if (!isInLinkingMode) {
+			return;
 		}
 
+		if (previewLink) {
+			previewLink.remove();
+			previewLink = undefined;
+		}
+
+		const localPoint = paper.clientToLocalPoint({
+			x: event.clientX || 0,
+			y: event.clientY || 0,
+		});
+		lastCursor = { x: localPoint.x, y: localPoint.y };
+		const cursor = new joint.g.Point(localPoint.x, localPoint.y);
+
+		const closestCell = getClosestCell(cursor);
+		if (!closestCell) {
+			temporaryPreviewCoordinates = undefined;
+			return;
+		}
+
+		temporaryPreviewCoordinates = coordinatesFor(closestCell, cursor);
+		const temp = temporaryPreviewCoordinates;
+		if (!temp) {
+			return;
+		}
+
+		const source = previewSource ?? temp;
+		const far = isFar(temp);
+
+		let target: joint.dia.Link.EndJSON;
+		if (!previewSource || far) {
+			target = snappedCursor();
+		} else {
+			target = { id: temp.id, anchor: anchorOf(temp) };
+		}
+
+		const router = previewSource
+			? far
+				? routerFor(source, undefined)
+				: routerFor(source, temp)
+			: routerFor(
+					source,
+					{ ...temp, direction: OPPOSITE[temp.direction ?? "top"] },
+				);
+
+		// `ephemeral`: the preview is never recorded in the history nor saved.
+		previewLink = new joint.shapes.standard.Link({ ephemeral: true } as any);
+		previewLink.addTo(graph);
 		previewLink.set({
-			source: {
-				id: previewSource
-					? previewSource.id
-					: temporaryPreviewCoordinates.id,
-				anchor: {
-					name: "topLeft",
-					args: previewSource
-						? { dx: previewSource.dx, dy: previewSource.dy }
-						: {
-								dx: temporaryPreviewCoordinates.dx,
-								dy: temporaryPreviewCoordinates.dy,
-							},
-				},
-			},
-			target: previewSource
-				? {
-						id: temporaryPreviewCoordinates.id,
-						anchor: {
-							name: "topLeft",
-							args: {
-								dx: temporaryPreviewCoordinates.dx,
-								dy: temporaryPreviewCoordinates.dy,
-							},
-						},
-					}
-				: {
-						x: snapSizeToClosest(mouseLocalPoint.x),
-						y: snapSizeToClosest(mouseLocalPoint.y),
-					},
-			router: {
-				name: "manhattan",
-				args: {
-					startDirections: [
-						previewSource
-							? previewSource.direction
-							: temporaryPreviewCoordinates.direction,
-					],
-					endDirections: previewSource
-						? [temporaryPreviewCoordinates.direction]
-						: [
-								{
-									top: "bottom",
-									bottom: "top",
-									left: "right",
-									right: "left",
-								}[temporaryPreviewCoordinates.direction],
-							],
-				},
-			},
+			source: { id: source.id, anchor: anchorOf(source) },
+			target,
+			vertices: [...vertices],
+			...(router ? { router } : {}),
 			attrs: {
 				root: { pointerEvents: "none" },
 				line: {
@@ -238,8 +296,49 @@
 				},
 			},
 		});
+	}
 
-		$pauseGraphToJSON = false;
+	/**
+	 * Right after placement, if both anchors are (almost) aligned on an axis,
+	 * slide the target anchor so the link is perfectly straight.
+	 */
+	function straightenTarget(
+		source: Coordinates,
+		target: Coordinates,
+	): Coordinates {
+		if (
+			source.isLink ||
+			target.isLink ||
+			vertices.length > 0 ||
+			!source.direction ||
+			!target.direction
+		) {
+			return target;
+		}
+		const tolerance = 2 * get(diagramConfig).gridSize;
+		const element = graph.getCell(target.id) as joint.dia.Element;
+		const box = element.getBBox();
+
+		const horizontal = (d: Direction) => d === "left" || d === "right";
+		if (
+			horizontal(source.direction) &&
+			horizontal(target.direction) &&
+			Math.abs(source.y - target.y) <= tolerance &&
+			source.y >= box.y &&
+			source.y <= box.y + box.height
+		) {
+			return { ...target, dy: source.y - box.y, y: source.y };
+		}
+		if (
+			!horizontal(source.direction) &&
+			!horizontal(target.direction) &&
+			Math.abs(source.x - target.x) <= tolerance &&
+			source.x >= box.x &&
+			source.x <= box.x + box.width
+		) {
+			return { ...target, dx: source.x - box.x, x: source.x };
+		}
+		return target;
 	}
 
 	function handlePointerDown(event: joint.dia.Event): void {
@@ -260,49 +359,54 @@
 			return;
 		}
 
-		const linkProperties = {
-			source: {
-				id: previewSource.id,
-				anchor: {
-					name: "topLeft",
-					args: { dx: previewSource.dx, dy: previewSource.dy },
-				},
-			},
-			target: {
-				id: temporaryPreviewCoordinates.id,
-				anchor: {
-					name: "topLeft",
-					args: {
-						dx: temporaryPreviewCoordinates.dx,
-						dy: temporaryPreviewCoordinates.dy,
-					},
-				},
-			},
-			router: {
-				name: "manhattan",
-				args: {
-					startDirections: [previewSource.direction],
-					endDirections: [temporaryPreviewCoordinates.direction],
-				},
-			},
+		if (isFar(temporaryPreviewCoordinates)) {
+			vertices = [...vertices, snappedCursor()];
+			return;
+		}
+
+		const target = straightenTarget(previewSource, temporaryPreviewCoordinates);
+		const router = routerFor(previewSource, target);
+
+		const linkProperties: joint.dia.Link.Attributes = {
+			source: { id: previewSource.id, anchor: anchorOf(previewSource) },
+			target: { id: target.id, anchor: anchorOf(target) },
+			...(vertices.length ? { vertices: [...vertices] } : {}),
+			...(router ? { router } : {}),
 		};
 
-		let link = undefined;
-
-		if (editorMode === EditorMode.Association) {
-			link = new JointJSAssociation(linkProperties);
-		} else if (editorMode === EditorMode.Generalization) {
-			link = new JointJSGeneralization(linkProperties);
-		}
+		const factory = linkFactories[editorMode];
+		const link = factory?.create(linkProperties);
 
 		if (!link) {
 			return;
 		}
 
-		// resetPreview() needs to be called here.
-		// The previewLink is removed before triggering a save to localStorage.
-		resetPreview();
-		link.addTo(graph);
+		// "Joint point": reuse the target anchor of an existing incoming link of
+		// the same type so that the arrowheads merge into one.
+		if (factory?.mergeTargets && !target.isLink) {
+			const existing = graph
+				.getConnectedLinks(graph.getCell(target.id), { inbound: true })
+				.find(
+					(l) => l.get("type") === link.get("type") && l.target().anchor,
+				);
+			if (existing) {
+				link.target({ id: target.id, anchor: existing.target().anchor });
+				const existingRouter = existing.router() as any;
+				const endDirections = existingRouter?.args?.endDirections;
+				if (endDirections && router) {
+					link.router({
+						...router,
+						args: { ...router.args, endDirections },
+					});
+				}
+			}
+		}
+
+		// The whole creation (link + straightening + merged anchors) is one undo step.
+		transact("link", () => {
+			resetPreview();
+			link.addTo(graph);
+		});
 	}
 
 	paper.on("blank:pointerdown", handlePointerDown);
