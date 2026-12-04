@@ -227,7 +227,7 @@ export function validateGraph(graph: joint.dia.Graph): Problem[] {
 			Multiplicity.fromString(text).diagnostics.forEach((d, i) =>
 				problems.push({
 					key: `${link.id}:${side}:multiplicity:${i}`,
-					message: `${assoc}: invalid multiplicity "${text.trim()}" (${where}): ${d.message}`,
+					message: `${assoc}, ${where}: ${d.message}`,
 					severity: d.severity,
 					cellId: link.id,
 				}),

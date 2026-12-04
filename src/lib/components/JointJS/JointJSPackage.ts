@@ -2,7 +2,7 @@ import { snapSize, measureText } from '$lib/utils';
 import { diagramConfig } from '$lib';
 import { get } from 'svelte/store';
 import * as joint from '@joint/core';
-import { isRecording } from '$lib/history';
+import { isRecording } from '$lib/recording';
 
 const STYLE = get(diagramConfig).defaultStyle;
 

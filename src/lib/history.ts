@@ -19,6 +19,9 @@
 import * as joint from "@joint/core";
 import { writable, type Readable } from "svelte/store";
 import { graph } from "$lib/utils";
+import { recordingState, isRecording } from "$lib/recording";
+
+export { isRecording };
 
 type CellJSON = Record<string, any>;
 
@@ -60,7 +63,6 @@ interface OpenCommand {
 }
 
 let open: OpenCommand | undefined;
-let depth = 0;
 let applying = false;
 let microtaskScheduled = false;
 
@@ -144,11 +146,11 @@ function touch(cell: unknown): void {
 	if (!open.touched.has(id)) {
 		open.touched.set(id, cache.get(id));
 	}
-	if (depth === 0 && !microtaskScheduled) {
+	if (recordingState.depth === 0 && !microtaskScheduled) {
 		microtaskScheduled = true;
 		queueMicrotask(() => {
 			microtaskScheduled = false;
-			if (depth === 0) {
+			if (recordingState.depth === 0) {
 				finalize();
 			}
 		});
@@ -171,7 +173,7 @@ function collect(command: OpenCommand): Change[] {
 function finalize(): void {
 	const command = open;
 	open = undefined;
-	depth = 0;
+	recordingState.depth = 0;
 	if (!command) {
 		return;
 	}
@@ -191,29 +193,26 @@ function finalize(): void {
 
 /** Opens a command; nested calls only increment a depth counter. */
 export function begin(label: string): void {
-	depth++;
+	recordingState.depth++;
 	if (!open) {
 		open = { label, touched: new Map() };
-	} else if (depth === 1) {
+	} else if (recordingState.depth === 1) {
 		// An implicit command was already collecting: adopt it.
 		open.label = label;
 	}
 }
 
-/** Closes the command (when depth reaches 0) and records it if something really changed. */
+/** Closes the command (when the depth reaches 0) and records it if something really changed. */
 export function commit(): void {
-	if (depth > 0) {
-		depth--;
+	if (recordingState.depth > 0) {
+		recordingState.depth--;
 	}
-	if (depth === 0) {
+	if (recordingState.depth === 0) {
 		finalize();
 	}
 }
 
 /** True while a command is open. */
-export function isRecording(): boolean {
-	return depth > 0;
-}
 
 export function transact<T>(label: string, fn: () => T): T {
 	begin(label);
@@ -307,7 +306,7 @@ function notify(kind: AppliedEvent["kind"], touched: string[]): void {
 
 /** Commits whatever is still open (stale command) before undo/redo. */
 function flushOpen(): void {
-	if (open || depth > 0) {
+	if (open || recordingState.depth > 0) {
 		finalize();
 	}
 }
@@ -340,7 +339,7 @@ export function redo(): void {
 export function cancel(): void {
 	const command = open;
 	open = undefined;
-	depth = 0;
+	recordingState.depth = 0;
 	if (!command) {
 		return;
 	}
@@ -365,7 +364,7 @@ graph.on("add remove change", (cell: unknown) => touch(cell));
 
 graph.on("reset", () => {
 	open = undefined;
-	depth = 0;
+	recordingState.depth = 0;
 	undoStack.length = 0;
 	redoStack.length = 0;
 	updateFlags();

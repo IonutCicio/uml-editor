@@ -190,7 +190,16 @@
 	// In the target phase, a cursor far from the closest perimeter point means
 	// "add a vertex here" instead of "finish the link".
 	function isFar(c: Coordinates | undefined): boolean {
-		return !!previewSource && !!c && c.cursorDistance > 2 * get(diagramConfig).gridSize;
+		if (!previewSource || !c) {
+			return false;
+		}
+		// A click inside the candidate target always finishes the link, however far
+		// it is from the border; only clicks on empty paper add vertices.
+		const cell = graph.getCell(c.id);
+		if (cell?.isElement() && cell.getBBox().containsPoint(lastCursor)) {
+			return false;
+		}
+		return c.cursorDistance > 2 * get(diagramConfig).gridSize;
 	}
 
 	function snappedCursor(): Point {

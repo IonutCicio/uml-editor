@@ -106,7 +106,10 @@ async function loadEmbeddedFontCss(family: string): Promise<string> {
 	const css = await (await fetch(sheetUrl)).text();
 	// The sheet has one @font-face per unicode-range subset: embed only the latin one.
 	const blocks = css.match(/(?:\/\*[^*]*\*\/\s*)?@font-face\s*{[^}]*}/g) ?? [];
-	const block = blocks.find((b) => /\/\*\s*latin\s*\*\//.test(b)) ?? blocks[blocks.length - 1];
+	// The sheet also has italic faces (often listed first): take the upright latin one.
+	const upright = blocks.filter((b) => /font-style:\s*normal/.test(b));
+	const candidates = upright.length ? upright : blocks;
+	const block = candidates.find((b) => /\/\*\s*latin\s*\*\//.test(b)) ?? candidates[candidates.length - 1];
 	const url = block && /url\(([^)]+)\)/.exec(block)?.[1].replace(/^["']|["']$/g, "");
 	if (!url) {
 		return "";
@@ -134,7 +137,9 @@ async function fontStyleText(): Promise<string> {
 		console.warn("Could not embed font, falling back to monospace", err);
 	}
 
-	return `${faces}\ntext, tspan { font-family: '${family}', monospace; font-weight: 300; }`;
+	// Mirrors app.css (`*:not(tspan)`): light weight on <text>, while <tspan>s keep
+	// their own weight (bold class names and types).
+	return `${faces}\ntext { font-family: '${family}', monospace; font-weight: 300; }\ntspan { font-family: '${family}', monospace; }`;
 }
 
 async function buildSVG(
@@ -323,7 +328,7 @@ export function mergeConfig(partial: any): DiagramConfig {
 /** Applies grid size / config-dependent rendering to the live paper and elements. */
 export function applyConfigToPaper(): void {
 	paper.setGridSize(get(diagramConfig).gridSize);
-	(paper as any).drawGrid({ name: "fixedDot" });
+	paper.setGrid({ name: "fixedDot" });
 	graph.getElements().forEach((element) => {
 		const update = (element as any).update;
 		if (typeof update === "function") {

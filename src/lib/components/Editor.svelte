@@ -53,33 +53,24 @@
 			graph.fromJSON(JSON.parse(storedDiagramJSON));
 		}
 
+		// Observe the container, not the paper element: JointJS writes a fixed pixel
+		// size on the paper element, so it would never shrink when a column opens.
+		const container: HTMLElement = paperElement.parentElement!;
 		const observer = new ResizeObserver((): void => {
-			paper.setDimensions(
-				paperElement.clientWidth,
-				paperElement.clientHeight,
-			);
+			paper.setDimensions(container.clientWidth, container.clientHeight);
 		});
-		observer.observe(paperElement);
+		observer.observe(container);
 
 		isPaperReady = true;
 		stopObserver = (): void => observer.disconnect();
 	});
 
-	// The style column is a real flex column: keep the diagram visually still when it
-	// opens / closes by compensating the paper translation.
-	const styleColumnVisible = $derived(
+	// The style column is always present (a fixed flex column): toggling it with the
+	// selection would make the canvas jump or hide the elements under it. Its content
+	// is the style inspector when something is selected and not in a linking mode.
+	const showStyleInspector = $derived(
 		selectedCellViews.length > 0 && !linkFactories[editorMode],
 	);
-	let previousColumnVisible = false;
-	$effect((): void => {
-		const visible = styleColumnVisible;
-		if (visible === previousColumnVisible) {
-			return;
-		}
-		previousColumnVisible = visible;
-		const { tx, ty } = paper.translate();
-		paper.translate(tx + (visible ? -STYLE_COLUMN_WIDTH : STYLE_COLUMN_WIDTH), ty);
-	});
 
 	// After undo / redo / cancel cells may have been removed or re-created (same id,
 	// new model): re-map the selection and the inspected cell by id.
@@ -285,16 +276,20 @@
 	{/if}
 
 	<div class="relative flex w-full flex-1 min-h-0">
-		{#if styleColumnVisible}
-			<div
-				class="h-full shrink-0 overflow-y-auto bg-white border-r border-gray-300"
-				style="width: {STYLE_COLUMN_WIDTH}px;"
-			>
+		<div
+			class="h-full shrink-0 overflow-y-auto bg-white border-r border-gray-300"
+			style="width: {STYLE_COLUMN_WIDTH}px;"
+		>
+			{#if showStyleInspector}
 				<PropertyInspector cellViews={selectedCellViews} />
-			</div>
-		{/if}
+			{:else}
+				<p class="p-3 text-sm text-gray-500">
+					Select an element to change its style.
+				</p>
+			{/if}
+		</div>
 
-		<div class="relative h-full min-w-0 flex-1">
+		<div class="relative h-full min-w-0 flex-1 overflow-hidden">
 			<div
 				id="paper"
 				class="w-full h-full"

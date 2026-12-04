@@ -2,7 +2,7 @@
 	import { paper } from "$lib/utils";
 	import * as joint from "@joint/core";
 	import { Scan, ZoomIn, ZoomOut } from "@lucide/svelte";
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 
 	let zoom: number = $state(100);
 	let zoomX: number = 0;
@@ -28,8 +28,12 @@
 		}
 	});
 
-	function resetView(): void {
+	async function resetView(): Promise<void> {
 		zoom = 100;
+		// The zoom effect re-centres around the last pointer position: let it run
+		// first, then put the origin back.
+		await tick();
+		paper.scale(1);
 		paper.translate(0, 0);
 	}
 
