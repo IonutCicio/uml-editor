@@ -10,6 +10,10 @@ const ERROR_ATTRS = {
 	textDecoration: "underline wavy red 1.5px",
 };
 
+const NEUTRAL_ATTRS = {
+	textDecoration: "none",
+};
+
 const WARNING_ATTRS = {
 	fill: 'orange',
 	textDecoration: "underline wavy orange 1.5px",
@@ -19,13 +23,11 @@ const DEFAULT_STYLE = get(diagramConfig).defaultStyle;
 
 /** Style of a token given the diagnostics that concern it (errors win over warnings). */
 function severityAttrs(diagnostics: Diagnostic[] | undefined): Record<string, any> {
-	if (!diagnostics?.length) {
-		return {};
-	}
-	if (diagnostics.some((d) => d.severity === Severity.Error)) {
+	// Neutral style is explicit: JointJS merges attrs, so a previous error style would otherwise stick.
+	if (diagnostics?.some((d) => d.severity === Severity.Error)) {
 		return ERROR_ATTRS;
 	}
-	return diagnostics.some((d) => d.severity === Severity.Warning) ? WARNING_ATTRS : {};
+	return diagnostics?.some((d) => d.severity === Severity.Warning) ? WARNING_ATTRS : NEUTRAL_ATTRS;
 }
 
 /** `<title>` child (native hover tooltip) with every message of `diagnostics`; none if empty. */
@@ -121,7 +123,7 @@ export const JointJSClass = joint.dia.Element.define(
 
 		initialize: function(this: IUMLClass) {
 			joint.dia.Element.prototype.initialize.apply(this, arguments as any);
-			this.on("change:size change:attrs change:name change:attributes change:operations change:definition", this.update);
+			this.on("change:size change:attrs change:name change:attributes change:operations change:definition change:textColor", this.update);
 			this.update();
 		},
 
@@ -136,10 +138,11 @@ export const JointJSClass = joint.dia.Element.define(
 			umlClass.diagnostics().forEach((d) => byLine.set(d.line, [...(byLine.get(d.line) ?? []), d]));
 			const lineDiagnostics = (line: number | undefined) => (line === undefined ? [] : byLine.get(line) ?? []);
 
+			const textColor: string = this.get('textColor') ?? defaultStyle.textColor;
 			const TEXT_ATTRS = {
 				fontSize,
 				textVerticalAnchor: "middle",
-				fill: defaultStyle.textColor,
+				fill: textColor,
 			};
 
 			const attrs: Record<string, any> = {};
@@ -168,7 +171,7 @@ export const JointJSClass = joint.dia.Element.define(
 					textVerticalAnchor: 'middle',
 					fontSize: fontSize * 0.85,
 					fontWeight: 400,
-					fill: defaultStyle.textColor,
+					fill: textColor,
 					y: gridSize / 2 + index * gridSize,
 				};
 				markup.push({ tagName: "text", selector: `stereotype-${index}` });
@@ -178,6 +181,7 @@ export const JointJSClass = joint.dia.Element.define(
 				text: umlClass.name.value,
 				y: stereotypeHeight + (currentY - stereotypeHeight) / 2,
 				fontStyle: isAbstract ? 'italic' : 'normal',
+				fill: textColor,
 				...severityAttrs(umlClass.name.diagnostics),
 			};
 			markup.push({
@@ -405,6 +409,14 @@ export const JointJSClass = joint.dia.Element.define(
 				snapSize(Math.max(current.width, minWidth, anchors.width), gridSize * 2, Math.ceil),
 				snapSize(Math.max(current.height, currentY, anchors.height), gridSize * 2, Math.ceil)
 			);
+			// Drop per-line attrs of lines that no longer exist, then merge the new ones.
+			const generated = /^(stereotype-|attribute-|operation-)/;
+			const previous: Record<string, any> = { ...(this.get('attrs') ?? {}) };
+			const stale = Object.keys(previous).filter((key) => generated.test(key) && !(key in attrs));
+			if (stale.length) {
+				stale.forEach((key) => delete previous[key]);
+				this.set('attrs', previous, { silent: true });
+			}
 			this.attr(attrs);
 			this.set('markup', markup)
 		}

@@ -28,12 +28,12 @@
 
 	onMount((): void => {
 		recompute();
-		graph.on("add remove change", schedule);
+		graph.on("add remove change reset", schedule);
 	});
 
 	onDestroy((): void => {
 		clearTimeout(timer);
-		graph.off("add remove change", schedule);
+		graph.off("add remove change reset", schedule);
 	});
 
 	const HIGHLIGHT_ID = "warnings-panel-highlight";

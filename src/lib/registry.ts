@@ -164,10 +164,10 @@ import NoteInspector from "./components/view/NoteInspector.svelte";
 import UseCaseInspector from "./components/view/UseCaseInspector.svelte";
 import PackageInspector from "./components/view/PackageInspector.svelte";
 
-const typeOf = (el: joint.dia.Element | null): string | undefined => el?.get("type");
-const isObject = (el: joint.dia.Element | null): boolean => typeOf(el) === "custom.JointJSObject";
-const isActor = (el: joint.dia.Element | null): boolean => typeOf(el) === "custom.JointJSActor";
-const isUseCase = (el: joint.dia.Element | null): boolean => typeOf(el) === "custom.JointJSUseCase";
+const typeOf = (el: joint.dia.Cell | null): string | undefined => el?.get("type");
+const isObject = (el: joint.dia.Cell | null): boolean => typeOf(el) === "custom.JointJSObject";
+const isActor = (el: joint.dia.Cell | null): boolean => typeOf(el) === "custom.JointJSActor";
+const isUseCase = (el: joint.dia.Cell | null): boolean => typeOf(el) === "custom.JointJSUseCase";
 
 elementFactories[EditorMode.Object] = () => new JointJSObject();
 elementFactories[EditorMode.Actor] = () => new JointJSActor();

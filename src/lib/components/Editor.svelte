@@ -182,7 +182,7 @@
 		<Toolbar bind:editorMode />
 	{/if}
 
-	<div class="relative w-full h-full">
+	<div class="relative w-full flex-1 min-h-0">
 		{#if selectedCellViews.length > 0}
 			<div
 				class="absolute top-0 left-0 z-10 w-min h-full bg-white border-r border-gray-300"
