@@ -251,45 +251,61 @@ You can preview the production build with `npm run preview`.
 
 
 - [x] ambient.d.ts
-- [ ] app.css
+- [~] app.css _(font from `--diagram-font`)_
 - [x] app.d.ts
 - [x] app.html
 - [x] lib/
     - [x] assets/
-    - [ ] components/
-        - [ ] Editor.svelte
-        - [~] Toolbar.svelte
-        - [ ] JointJS/
+        - [x] favicon.svg _(new project icon)_
+    - [x] components/
+        - [x] Editor.svelte _(data-driven via `registry.ts`, panels overlay, Esc closes dialogs)_
+        - [x] Toolbar.svelte _(diagram title, hints, help, settings, export selection)_
+        - [x] JointJS/
             - [ ] ClassResizeTool.ts
-            - [ ] JointJSActor.ts
-            - [~] JointJSAssociation.ts
-            - [~] JointJSClass.ts
-            - [ ] JointJSDashedLine.ts
-            - [~] JointJSGeneralization.ts
-            - [ ] JointJSInstanceOf.ts
-            - [ ] JointJSLink.ts
-            - [ ] JointJSNote.ts
-        - [ ] capabilities/
-            - [~] CopyPaste.svelte
+            - [x] JointJSActor.ts
+            - [x] JointJSAssociation.ts _(roles, aggregation / composition, labels)_
+            - [x] JointJSClass.ts _(diagnostics, stereotypes, text color, min size from anchors)_
+            - [x] JointJSDashedLine.ts _(association class)_
+            - [x] JointJSGeneralization.ts _(name, {disjoint, complete})_
+            - [x] JointJSInstanceOf.ts
+            - [x] JointJSLink.ts
+            - [x] JointJSNote.ts
+            - [x] JointJSObject.ts _(new)_
+            - [x] JointJSPackage.ts _(new, nesting via embed)_
+            - [x] JointJSUseCase.ts _(new)_
+        - [x] capabilities/
+            - [x] Alignment.svelte _(new: alignment guides, reference points, overlap resolution)_
+            - [x] CopyPaste.svelte _(system clipboard)_
             - [x] History.svelte
-            - [ ] Linking.svelte
+            - [x] Linking.svelte _(generic, driven by `linkFactories`; vertices, straightening)_
             - [x] Panning.svelte
-            - [ ] Selection.svelte
+            - [x] Selection.svelte _(all directions, additive with Ctrl / Shift)_
             - [x] Zoom.svelte
-        - [ ] view/
-            - [ ] ColorPicker.svelte
-            - [ ] AssociationInspector.svelte
-            - [x] ClassInspector.svelte
-            - [ ] GeneralizationInspector.svelte
-            - [ ] PropertyInspector.svelte
+        - [x] view/
+            - [x] ColorPicker.svelte
+            - [x] AssociationInspector.svelte
+            - [x] ClassInspector.svelte _(line numbers, diagnostics, Format)_
+            - [x] GeneralizationInspector.svelte
+            - [x] HelpDialog.svelte _(new)_
+            - [x] NoteInspector.svelte _(new)_
+            - [x] ObjectInspector.svelte _(new)_
+            - [x] PackageInspector.svelte _(new)_
+            - [x] PropertyInspector.svelte _(style panel for the selection)_
+            - [x] SettingsDialog.svelte _(new)_
+            - [x] UseCaseInspector.svelte _(new, also Actor and Link)_
+            - [x] WarningsPanel.svelte _(new)_
     - [~] types/ (PLANNING TO REMOVE)
         - [~] uml.ts (PLANNING TO REMOVE)
     - [x] validation/ (REMOVED)
         - [x] uml.ts (REMOVED)
     - [x] collections.svelte.ts (REMOVED)
-    - [ ] index.ts _(Maybe I should move `paper`, `graph` and other stuff here...)_
+    - [x] colors.ts _(new: color parsing, WCAG contrast)_
+    - [~] index.ts _(diagnostics, stereotypes, `diagramConfig` done; maybe I should move `paper`, `graph` and other stuff here...)_
+    - [x] io.ts _(new: import / export JSON, SVG, PNG, config, diagram title)_
     - [ ] palette.ts
-    - [ ] utils.ts
+    - [x] registry.ts _(new: extension points)_
+    - [x] utils.ts _(I/O moved to `io.ts`, complete `EditorMode`)_
+    - [x] validation.ts _(new: global validation)_
 
 view/
     features/
