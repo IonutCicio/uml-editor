@@ -2,6 +2,7 @@ import { snapSize, measureText } from '$lib/utils';
 import { diagramConfig } from '$lib';
 import { get } from 'svelte/store';
 import * as joint from '@joint/core';
+import { isRecording } from '$lib/history';
 
 const STYLE = get(diagramConfig).defaultStyle;
 
@@ -75,8 +76,84 @@ function isPackage(cell: joint.dia.Cell): boolean {
 }
 
 /**
+ * C.Package.contains_children: grows (never shrinks) every ancestor package of `element`
+ * so that its children fit with a `gridSize` padding (the title tab included at the top).
+ * Returns the packages that changed.
+ */
+export function growParents(element: joint.dia.Element): joint.dia.Element[] {
+	const gs = get(diagramConfig).gridSize;
+	const grown: joint.dia.Element[] = [];
+	let parent = element.getParentCell();
+
+	while (parent && parent.isElement() && isPackage(parent)) {
+		const pkg = parent as joint.dia.Element;
+		const box = pkg.getBBox();
+		let x1 = box.x;
+		let y1 = box.y;
+		let x2 = box.x + box.width;
+		let y2 = box.y + box.height;
+
+		for (const child of pkg.getEmbeddedCells()) {
+			if (!child.isElement()) {
+				continue;
+			}
+			const c = (child as joint.dia.Element).getBBox();
+			x1 = Math.min(x1, Math.floor((c.x - gs) / gs) * gs);
+			y1 = Math.min(y1, Math.floor((c.y - gs - gs * 2) / gs) * gs);
+			x2 = Math.max(x2, Math.ceil((c.x + c.width + gs) / gs) * gs);
+			y2 = Math.max(y2, Math.ceil((c.y + c.height + gs) / gs) * gs);
+		}
+
+		if (x1 !== box.x || y1 !== box.y || x2 !== box.x + box.width || y2 !== box.y + box.height) {
+			// Raw set: embedded cells must not follow the package while it grows.
+			pkg.set({ position: { x: x1, y: y1 }, size: { width: x2 - x1, height: y2 - y1 } });
+			grown.push(pkg);
+		}
+		parent = pkg.getParentCell();
+	}
+	return grown;
+}
+
+/**
+ * Embeds `element` in the innermost package containing its center (or unembeds it when
+ * there is none). Idempotent.
+ */
+export function updateEmbedding(graph: joint.dia.Graph, element: joint.dia.Element): void {
+	const center = element.getBBox().center();
+
+	const candidates = graph.getElements().filter((candidate) =>
+		isPackage(candidate)
+		&& candidate.id !== element.id
+		&& !candidate.isEmbeddedIn(element, { deep: true })
+		&& candidate.getBBox().containsPoint(center)
+	);
+
+	let target: joint.dia.Element | undefined;
+	let targetArea = Infinity;
+	for (const candidate of candidates) {
+		const { width, height } = candidate.size();
+		if (width * height < targetArea) {
+			target = candidate;
+			targetArea = width * height;
+		}
+	}
+
+	const current = element.getParentCell();
+	if (current?.id === target?.id) {
+		return;
+	}
+
+	current?.unembed(element);
+	if (target) {
+		target.embed(element);
+		element.toFront({ deep: true });
+	}
+}
+
+/**
  * Nesting behaviour: when an element is dropped, it is embedded in the innermost
- * package containing its center (or unembedded if there is none).
+ * package containing its center (or unembedded if there is none), and its package
+ * grows to contain it.
  */
 export function installPackageEmbedding(paper: joint.dia.Paper, graph: joint.dia.Graph): void {
 	graph.on('add', (cell: joint.dia.Cell) => {
@@ -86,35 +163,14 @@ export function installPackageEmbedding(paper: joint.dia.Paper, graph: joint.dia
 	});
 
 	paper.on('element:pointerup', (view: joint.dia.ElementView) => {
-		const element = view.model;
-		const center = element.getBBox().center();
+		updateEmbedding(graph, view.model);
+		growParents(view.model);
+	});
 
-		const candidates = graph.getElements().filter((candidate) =>
-			isPackage(candidate)
-			&& candidate.id !== element.id
-			&& !candidate.isEmbeddedIn(element, { deep: true })
-			&& candidate.getBBox().containsPoint(center)
-		);
-
-		let target: joint.dia.Element | undefined;
-		let targetArea = Infinity;
-		for (const candidate of candidates) {
-			const { width, height } = candidate.size();
-			if (width * height < targetArea) {
-				target = candidate;
-				targetArea = width * height;
-			}
-		}
-
-		const current = element.getParentCell();
-		if (current?.id === target?.id) {
-			return;
-		}
-
-		current?.unembed(element);
-		if (target) {
-			target.embed(element);
-			element.toFront({ deep: true });
+	// Resizing a child while a command is open (resize drag) keeps it inside its package.
+	graph.on('change:size', (cell: joint.dia.Cell) => {
+		if (cell.isElement() && cell.getParentCell() && isRecording()) {
+			growParents(cell as joint.dia.Element);
 		}
 	});
 }

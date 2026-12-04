@@ -1,5 +1,5 @@
 import * as joint from "@joint/core";
-import { Attribute, Severity, UMLClass } from "$lib";
+import { Attribute, Multiplicity, Severity, UMLClass } from "$lib";
 
 /** A diagram-wide problem, shown in the warnings panel. */
 export interface Problem {
@@ -203,6 +203,35 @@ export function validateGraph(graph: joint.dia.Graph): Problem[] {
 				severity: Severity.Error,
 				cellId: link.id,
 			});
+		}
+	}
+
+	// C.Role.valid_multiplicity (saved but flagged): every role multiplicity must parse.
+	for (const link of graph.getLinks()) {
+		if (link.get("type") !== ASSOCIATION_TYPE) {
+			continue;
+		}
+		const assoc = String(link.get("name") ?? "").trim() || "(unnamed association)";
+		for (const side of ["source", "target"] as const) {
+			const text = link.get(`${side}Role`)?.multiplicity;
+			if (typeof text !== "string" || !text.trim()) {
+				continue;
+			}
+			const endId = side === "source" ? link.source().id : link.target().id;
+			const endCell = endId === undefined ? undefined : graph.getCell(endId);
+			const className = endCell ? UMLClass.fromString(endCell.get("definition") ?? "").name.value : "";
+			const role = roleName(link, side);
+			const where = [role ? `role "${role}"` : `${side} role`, className ? `of class ${className}` : ""]
+				.filter(Boolean)
+				.join(" ");
+			Multiplicity.fromString(text).diagnostics.forEach((d, i) =>
+				problems.push({
+					key: `${link.id}:${side}:multiplicity:${i}`,
+					message: `${assoc}: invalid multiplicity "${text.trim()}" (${where}): ${d.message}`,
+					severity: d.severity,
+					cellId: link.id,
+				}),
+			);
 		}
 	}
 

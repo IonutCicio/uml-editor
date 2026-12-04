@@ -85,7 +85,22 @@ export const panels: Component<{ selectedCellViews: joint.dia.CellView[] }>[] = 
 
 const isClass = (el: joint.dia.Cell | null): boolean => el instanceof JointJSClass;
 
-elementFactories[EditorMode.Class] = () => new JointJSClass();
+import { graph as diagramGraph } from "$lib/utils";
+
+/** New classes are named Class1, Class2, ... (first number not used by an existing class). */
+elementFactories[EditorMode.Class] = () => {
+	const used = new Set(
+		diagramGraph
+			.getElements()
+			.filter(isClass)
+			.map((c) => String(c.get("definition") ?? "").split("\n")[0].trim()),
+	);
+	let n = 1;
+	while (used.has(`Class${n}`)) {
+		n++;
+	}
+	return new JointJSClass({ definition: `Class${n}` });
+};
 elementFactories[EditorMode.Panning] = elementFactories[EditorMode.Class];
 elementFactories[EditorMode.Selection] = elementFactories[EditorMode.Class];
 elementFactories[EditorMode.Note] = () => new JointJSNote();

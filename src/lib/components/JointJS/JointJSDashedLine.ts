@@ -2,7 +2,7 @@ import type { IUMLLink } from "$lib/types/uml";
 import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import * as joint from "@joint/core";
-import { lengthToGridEven, measureText } from "$lib/utils";
+import { installLinkHooks, nameLabel, setLabelsIfChanged } from "./JointJSLink";
 
 export const JointJSDashedLine = joint.dia.Link.define(
     "custom.JointJSDashedLine",
@@ -23,21 +23,7 @@ export const JointJSDashedLine = joint.dia.Link.define(
                 strokeWidth: 20
             }
         },
-        labels: [
-            {
-                position: 0.5,
-                attrs: {
-                    text: {
-                        "font-size": get(diagramConfig).fontSize,
-                        "font-style": "italic"
-                    },
-                    rect: {
-                        fill: "white",
-                        stroke: "white",
-                    }
-                }
-            },
-        ]
+        labels: []
     },
     {
         markup: [
@@ -62,24 +48,13 @@ export const JointJSDashedLine = joint.dia.Link.define(
 
         initialize: function(this: IUMLLink) {
             joint.dia.Link.prototype.initialize.apply(this, arguments as any);
-            this.on("change:name", this.update);
+            this.on("change:name change:router change:source change:target", this.update);
+            installLinkHooks(this, () => this.update());
             this.update();
         },
 
         update: function(this: IUMLLink) {
-            const name = this.get("name") || "";
-            const nameLabelLength = name ? lengthToGridEven(measureText(name).width) : 0;
-
-            this.label(0, {
-                attrs: {
-                    text: { text: name },
-                    rect: {
-                        x: - nameLabelLength / 2,
-                        width: nameLabelLength
-                    }
-                }
-            });
-
+            setLabelsIfChanged(this, nameLabel(this, this.get("name") || "", { fontStyle: "italic" }));
         }
     }
 );
