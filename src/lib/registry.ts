@@ -117,3 +117,63 @@ menuItems.push(
 // --- Feature E: selection ---
 panels.push(Alignment);
 // --- End Feature E ---
+// --- Feature C: element types ---
+import { paper, graph } from "$lib/utils";
+import { JointJSActor } from "./components/JointJS/JointJSActor";
+import { JointJSUseCase } from "./components/JointJS/JointJSUseCase";
+import { JointJSObject } from "./components/JointJS/JointJSObject";
+import { JointJSLink } from "./components/JointJS/JointJSLink";
+import { JointJSInstanceOf } from "./components/JointJS/JointJSInstanceOf";
+import { JointJSPackage, installPackageEmbedding } from "./components/JointJS/JointJSPackage";
+import ObjectInspector from "./components/view/ObjectInspector.svelte";
+import NoteInspector from "./components/view/NoteInspector.svelte";
+import UseCaseInspector from "./components/view/UseCaseInspector.svelte";
+import PackageInspector from "./components/view/PackageInspector.svelte";
+
+const typeOf = (el: joint.dia.Element | null): string | undefined => el?.get("type");
+const isObject = (el: joint.dia.Element | null): boolean => typeOf(el) === "custom.JointJSObject";
+const isActor = (el: joint.dia.Element | null): boolean => typeOf(el) === "custom.JointJSActor";
+const isUseCase = (el: joint.dia.Element | null): boolean => typeOf(el) === "custom.JointJSUseCase";
+
+elementFactories[EditorMode.Object] = () => new JointJSObject();
+elementFactories[EditorMode.Actor] = () => new JointJSActor();
+elementFactories[EditorMode.UseCase] = () => new JointJSUseCase();
+elementFactories[EditorMode.Package] = () => new JointJSPackage();
+
+linkFactories[EditorMode.Link] = {
+	create: (props) => new JointJSLink(props),
+	canConnect: (source, target) =>
+		(isObject(source) && (target === null || isObject(target)))
+		|| (isActor(source) && (target === null || isUseCase(target)))
+		|| (isUseCase(source) && (target === null || isActor(target))),
+};
+linkFactories[EditorMode.InstanceOf] = {
+	create: (props) => new JointJSInstanceOf(props),
+	canConnect: (source, target) =>
+		isObject(source) && (target === null || typeOf(target) === "custom.JointJSClass"),
+};
+
+inspectors.push(
+	{ match: (model) => model instanceof JointJSObject, component: ObjectInspector },
+	{ match: (model) => model instanceof JointJSNote, component: NoteInspector },
+	{ match: (model) => model instanceof JointJSPackage, component: PackageInspector },
+	{
+		match: (model) => model instanceof JointJSActor || model instanceof JointJSUseCase || model instanceof JointJSLink,
+		component: UseCaseInspector,
+	},
+);
+
+toolGroups.push(
+	[
+		{ text: "Object", mode: EditorMode.Object, hint: "Object (o)" },
+		{ text: "Link", mode: EditorMode.Link, hint: "Link (l)" },
+		{ text: "InstOf", mode: EditorMode.InstanceOf, hint: "InstanceOf (f)" },
+	],
+	[
+		{ text: "Actor", mode: EditorMode.Actor, hint: "Actor (a)" },
+		{ text: "UseCase", mode: EditorMode.UseCase, hint: "Use case (u)" },
+	],
+	[{ text: "Package", mode: EditorMode.Package, hint: "Package (p)" }],
+);
+
+installPackageEmbedding(paper, graph);
