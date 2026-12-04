@@ -3,6 +3,7 @@ import type { IUMLLink } from "$lib/types/uml";
 import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import { measureText } from "$lib/utils";
+import { installLinkHooks, nameLabel, setLabelsIfChanged } from "./JointJSLink";
 
 const RECT = { fill: "white", stroke: "white" };
 
@@ -31,21 +32,7 @@ export const JointJSGeneralization = joint.dia.Link.define(
 				strokeWidth: 20,
 			},
 		},
-		labels: [
-			{
-				position: 0.5,
-				attrs: {
-					text: { "font-size": get(diagramConfig).fontSize, "font-style": "italic" },
-					rect: RECT,
-				},
-			},
-			{
-				attrs: {
-					text: { "font-size": get(diagramConfig).fontSize },
-					rect: RECT,
-				},
-			},
-		],
+		labels: [],
 	},
 	{
 		markup: [
@@ -63,26 +50,28 @@ export const JointJSGeneralization = joint.dia.Link.define(
 
 		initialize: function(this: IUMLLink) {
 			joint.dia.Link.prototype.initialize.apply(this, arguments as any);
-			this.on("change:name change:disjoint change:complete", this.update);
+			this.on("change:name change:disjoint change:complete change:router change:source change:target", this.update);
+			installLinkHooks(this, () => this.update());
 			this.update();
 		},
 
 		update: function(this: IUMLLink) {
 			const { gridSize, fontSize } = get(diagramConfig);
-			const name: string = this.get("name") || "";
-			this.label(0, { attrs: { text: { text: name, "font-size": fontSize }, rect: RECT }, position: 0.5 });
+			const labels = nameLabel(this, this.get("name") || "", { fontStyle: "italic" });
 
 			const parts: string[] = [];
 			if (this.get("disjoint" as any)) parts.push("disjoint");
 			if (this.get("complete" as any)) parts.push("complete");
 			const text = parts.length ? `{${parts.join(", ")}}` : "";
-			const { width } = measureText(text);
-
-			// Near the arrow (target end), above the line.
-			this.label(1, {
-				attrs: { text: { text, "font-size": fontSize }, rect: RECT },
-				position: { distance: -(width / 2 + gridSize * 2), offset: -gridSize },
-			});
+			if (text) {
+				const { width } = measureText(text);
+				// Near the arrow (target end), above the line.
+				labels.push({
+					attrs: { text: { text, "font-size": fontSize }, rect: RECT },
+					position: { distance: -(width / 2 + gridSize * 2), offset: -gridSize },
+				});
+			}
+			setLabelsIfChanged(this, labels);
 		},
 	},
 );

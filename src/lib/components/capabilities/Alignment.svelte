@@ -5,6 +5,7 @@
 	import { diagramConfig } from "$lib";
 	import { graph, paper } from "$lib/utils";
 	import { transact } from "$lib/history";
+	import { growParents, updateEmbedding } from "$lib/components/JointJS/JointJSPackage";
 
 	const { selectedCellViews }: { selectedCellViews: joint.dia.CellView[] } = $props();
 
@@ -107,20 +108,24 @@
 		return segments;
 	}
 
-	function isClass(model: joint.dia.Cell): boolean {
-		return model.get("type") === "custom.JointJSClass";
-	}
-
 	function overlaps(a: joint.g.Rect, b: joint.g.Rect): boolean {
 		return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 	}
 
-	/** Moves `model` out of any overlapping class along the axis of smallest penetration. */
+	/**
+	 * C.Element.no_overlap_same_parent: moves `model` out of any overlapping sibling (same
+	 * parent, or both top-level) along the axis of smallest penetration. Ancestors and
+	 * descendants are ignored; inside a package, positions that keep the element within the
+	 * package are preferred (the package grows afterwards if it has to).
+	 */
 	function resolveOverlap(model: joint.dia.Element): void {
 		const gap = get(diagramConfig).gridSize;
+		const parentId = model.parent();
 		const others = graph
 			.getElements()
-			.filter((other) => other !== model && isClass(other) && !related(model, other));
+			.filter((other) => other !== model && other.parent() === parentId && !related(model, other));
+		const container = parentId ? graph.getCell(parentId) : undefined;
+		const inside = container?.isElement() ? (container as joint.dia.Element).getBBox() : undefined;
 
 		for (let i = 0; i < MAX_RESOLVE_ITERATIONS; i++) {
 			const box = model.getBBox();
@@ -130,12 +135,19 @@
 			}
 			const target = hit.getBBox();
 
+			const penalty = (x: number, y: number): number =>
+				inside &&
+				(x < inside.x || y < inside.y || x + box.width > inside.x + inside.width || y + box.height > inside.y + inside.height)
+					? 10000
+					: 0;
 			const candidates = [
-				{ cost: target.x + target.width - box.x, x: Math.ceil((target.x + target.width + gap) / gap) * gap, y: box.y },
-				{ cost: box.x + box.width - target.x, x: Math.floor((target.x - gap - box.width) / gap) * gap, y: box.y },
-				{ cost: target.y + target.height - box.y, x: box.x, y: Math.ceil((target.y + target.height + gap) / gap) * gap },
-				{ cost: box.y + box.height - target.y, x: box.x, y: Math.floor((target.y - gap - box.height) / gap) * gap },
-			].sort((a, b) => a.cost - b.cost);
+				{ x: Math.ceil((target.x + target.width + gap) / gap) * gap, y: box.y, cost: target.x + target.width - box.x },
+				{ x: Math.floor((target.x - gap - box.width) / gap) * gap, y: box.y, cost: box.x + box.width - target.x },
+				{ x: box.x, y: Math.ceil((target.y + target.height + gap) / gap) * gap, cost: target.y + target.height - box.y },
+				{ x: box.x, y: Math.floor((target.y - gap - box.height) / gap) * gap, cost: box.y + box.height - target.y },
+			]
+				.map((c) => ({ ...c, cost: c.cost + penalty(c.x, c.y) }))
+				.sort((a, b) => a.cost - b.cost);
 
 			model.position(candidates[0].x, candidates[0].y);
 		}
@@ -148,13 +160,19 @@
 	function onUp(cellView: joint.dia.ElementView): void {
 		guides = [];
 		const model = cellView.model;
-		if (!isClass(model)) {
-			return;
-		}
 
 		// Nested in the drag command opened by Selection (same undo step); if there is
 		// none, it is a command of its own (and a no-op when nothing moves).
-		transact("align", () => resolveOverlap(model));
+		transact("align", () => {
+			// Settle the parent first (idempotent), so siblings are the right ones.
+			updateEmbedding(graph, model);
+			resolveOverlap(model);
+			// Packages that had to grow may now collide with their own siblings.
+			for (const pkg of growParents(model)) {
+				resolveOverlap(pkg);
+				growParents(pkg);
+			}
+		});
 	}
 
 	onMount(() => {

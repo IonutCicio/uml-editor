@@ -3,6 +3,8 @@ import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import * as joint from "@joint/core";
 import { measureText } from "$lib/utils";
+import { Multiplicity } from "$lib";
+import { clearOffset, endPoint, installLinkHooks, nameLabel, setLabelsIfChanged } from "./JointJSLink";
 
 export type AssociationKind = "none" | "shared" | "composite";
 
@@ -12,14 +14,29 @@ export function defaultRole(): UMLRole {
 
 const LABEL_RECT = { fill: "white", stroke: "white" };
 
-function diamond(size: number, fill: string) {
+const LINE_STROKE = "black";
+
+/** Diamond 2 x grid long and 1 x grid wide, tip on the class border. */
+function diamond(grid: number, fill: string) {
 	return {
 		type: "path",
-		d: `M 0 0 L ${size / 2} ${-size / 3} L ${size} 0 L ${size / 2} ${size / 3} Z`,
+		d: `M 0 0 L ${grid} ${-grid / 2} L ${grid * 2} 0 L ${grid} ${grid / 2} Z`,
 		fill,
-		stroke: "black",
+		stroke: LINE_STROKE,
 		strokeWidth: 1,
 	};
+}
+
+const ERROR_TEXT = { fill: "red", textDecoration: "underline wavy red 1.5px" };
+
+/** Message of an invalid role multiplicity, or undefined when valid / empty. */
+export function multiplicityError(role: UMLRole | undefined): string | undefined {
+	const text = role?.multiplicity?.trim();
+	if (!text) {
+		return undefined;
+	}
+	const { diagnostics } = Multiplicity.fromString(text);
+	return diagnostics.length ? diagnostics[0].message : undefined;
 }
 
 type Direction = "top" | "bottom" | "left" | "right";
@@ -63,7 +80,7 @@ export const JointJSAssociation = joint.dia.Link.define(
 		attrs: {
 			line: {
 				connection: true,
-				stroke: "black",
+				stroke: LINE_STROKE,
 				strokeWidth: 1,
 				fill: "none",
 				sourceMarker: null,
@@ -74,17 +91,7 @@ export const JointJSAssociation = joint.dia.Link.define(
 				strokeWidth: 20,
 			},
 		},
-		labels: [
-			{ attrs: { text: { "font-size": get(diagramConfig).fontSize }, rect: LABEL_RECT } },
-			{
-				position: 0.5,
-				attrs: {
-					text: { "font-size": get(diagramConfig).fontSize, "font-style": "italic" },
-					rect: LABEL_RECT,
-				},
-			},
-			{ attrs: { text: { "font-size": get(diagramConfig).fontSize }, rect: LABEL_RECT } },
-		],
+		labels: [],
 	},
 	{
 		markup: [
@@ -117,6 +124,7 @@ export const JointJSAssociation = joint.dia.Link.define(
 				"change:sourceRole change:targetRole change:name change:kind change:router change:source change:target",
 				this.update,
 			);
+			installLinkHooks(this, () => this.update());
 
 			// A link attached to this association (association class) must not dangle.
 			let owner: joint.dia.Graph | null = null;
@@ -135,10 +143,9 @@ export const JointJSAssociation = joint.dia.Link.define(
 
 		update: function(this: IUMLLink) {
 			const { gridSize, fontSize } = get(diagramConfig);
-			const gap = gridSize / 2;
+			const gap = gridSize * 0.75;
 			const args = (this.router() as any)?.args ?? {};
-			const startDirection: Direction | undefined = args.startDirections?.[0];
-			const endDirection: Direction | undefined = args.endDirections?.[0];
+			const link = this as joint.dia.Link;
 
 			// Diamond at the source ("whole") end.
 			const kind = (this.get("kind" as any) as AssociationKind) ?? "none";
@@ -147,39 +154,73 @@ export const JointJSAssociation = joint.dia.Link.define(
 				kind === "shared"
 					? diamond(gridSize, "white")
 					: kind === "composite"
-						? diamond(gridSize, "black")
+						? diamond(gridSize, LINE_STROKE)
 						: null,
 			);
 
-			const placeRole = (index: number, role: UMLRole, direction: Direction | undefined, atTarget: boolean) => {
-				const text = roleText(role ?? defaultRole());
-				const { width, height } = measureText(text);
-				const t = tangent(direction, atTarget);
-				const horizontal = t.y === 0;
-				// Screen-space side we want the label on: above a horizontal line, right of a vertical one.
-				const wanted = horizontal ? { x: 0, y: -1 } : { x: 1, y: 0 };
-				// Positive JointJS offset is the tangent rotated 90deg clockwise: (-ty, tx).
-				const sign = -t.y * wanted.x + t.x * wanted.y >= 0 ? 1 : -1;
-				const along = (horizontal ? width / 2 : height / 2) + gap + (kind !== "none" && !atTarget ? gridSize : 0);
-				const offset = sign * ((horizontal ? height / 2 : width / 2) + gap / 2);
+			const start = endPoint(link, "source");
+			const end = endPoint(link, "target");
+			const selfLink = link.source().id !== undefined && link.source().id === link.target().id;
 
-				this.label(index, {
-					attrs: { text: { text, "font-size": fontSize }, rect: LABEL_RECT },
-					position: {
-						distance: atTarget ? -along : along,
-						offset,
-					},
-				});
+			/** Exit direction of the link from the class on this side (router first, geometry as fallback). */
+			const directionOf = (atTarget: boolean): Direction => {
+				const given: Direction | undefined = atTarget ? args.endDirections?.[0] : args.startDirections?.[0];
+				if (given) {
+					return given;
+				}
+				const from = atTarget ? end : start;
+				const to = atTarget ? start : end;
+				if (!from || !to) {
+					return "right";
+				}
+				const dx = to.x - from.x;
+				const dy = to.y - from.y;
+				return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "bottom" : "top";
 			};
 
-			placeRole(0, (this as joint.dia.Link).get("sourceRole"), startDirection, false);
-			placeRole(2, (this as joint.dia.Link).get("targetRole"), endDirection, true);
+			const roleLabel = (role: UMLRole | undefined, atTarget: boolean): joint.dia.Link.Label[] => {
+				const text = roleText(role ?? defaultRole());
+				if (!text) {
+					return [];
+				}
+				const size = measureText(text);
+				const t = tangent(directionOf(atTarget), atTarget);
+				const horizontal = t.y === 0;
+				// Distance from the class border (and from the diamond) to the label's near edge.
+				const along =
+					(horizontal ? size.width / 2 : size.height / 2) + gap + (kind !== "none" && !atTarget ? gridSize * 2 : 0);
 
-			const name = this.get("name") || "";
-			this.label(1, {
-				attrs: { text: { text: name, "font-size": fontSize, "font-style": "italic" }, rect: LABEL_RECT },
-				position: 0.5,
-			});
+				// Side of the line: above / right by default. The two ends of a self-association
+				// go on opposite sides (outer side of each leg) so they never stack.
+				let side = -1;
+				if (selfLink && start && end) {
+					const mine = atTarget ? end : start;
+					const other = atTarget ? start : end;
+					const first = horizontal ? mine.y < other.y : mine.x < other.x;
+					const tie = horizontal ? mine.y === other.y : mine.x === other.x;
+					side = tie ? (atTarget ? 1 : -1) : horizontal ? (first ? -1 : 1) : first ? 1 : -1;
+				}
+				const error = multiplicityError(role);
+				const fill = link.get("textColor") as string | undefined;
+				return [
+					{
+						position: {
+							distance: atTarget ? -along : along,
+							offset: clearOffset(horizontal ? "h" : "v", size, 3, side),
+						},
+						attrs: {
+							text: { text, fontSize, ...(fill ? { fill } : {}), ...(error ? ERROR_TEXT : {}) },
+							rect: LABEL_RECT,
+						},
+					},
+				];
+			};
+
+			setLabelsIfChanged(link, [
+				...roleLabel(link.get("sourceRole"), false),
+				...roleLabel(link.get("targetRole"), true),
+				...nameLabel(link, this.get("name") || "", { fontStyle: "italic" }),
+			]);
 		},
 	},
 );

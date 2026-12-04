@@ -1,6 +1,7 @@
 import * as joint from "@joint/core";
 import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
+import { installLinkHooks, nameLabel, setLabelsIfChanged } from "./JointJSLink";
 
 const STYLE = get(diagramConfig).defaultStyle;
 const GRID = get(diagramConfig).gridSize;
@@ -30,20 +31,7 @@ export const JointJSInstanceOf = joint.dia.Link.define(
 				strokeWidth: 20,
 			},
 		},
-		labels: [
-			{
-				position: 0.5,
-				attrs: {
-					text: {
-						text: "«instanceOf»",
-						fontSize: get(diagramConfig).fontSize,
-						fontFamily: get(diagramConfig).fontFamily,
-						fontStyle: "italic",
-					},
-					rect: { fill: "white", stroke: "white", strokeWidth: GRID / 2 },
-				},
-			},
-		],
+		labels: [],
 	},
 	{
 		markup: [
@@ -65,5 +53,17 @@ export const JointJSInstanceOf = joint.dia.Link.define(
 				},
 			},
 		],
+
+		initialize: function(this: any) {
+			joint.dia.Link.prototype.initialize.apply(this, arguments as any);
+			this.on("change:router change:source change:target", this.update);
+			installLinkHooks(this, () => this.update());
+			this.update();
+		},
+
+		update: function(this: any) {
+			// Above the line (perpendicular offset), never drawn over it.
+			setLabelsIfChanged(this, nameLabel(this, "«instanceOf»", { fontStyle: "italic" }));
+		},
 	},
 );
