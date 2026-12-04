@@ -6,7 +6,24 @@
  *
  *   elementFactories[EditorMode.Actor] = () => new JointJSActor();
  *   linkFactories[EditorMode.Link] = { create: (p) => new JointJSLink(p), canConnect: (s, t) => ... };
- *   inspectors.push({ match: (m) => m instanceof JointJSActor, component: ActorInspector });
+ *   // --- Feature B: associations ---
+linkFactories[EditorMode.Aggregation] = {
+	create: (props) => new JointJSAssociation({ ...props, kind: "shared" }),
+	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
+};
+linkFactories[EditorMode.Composition] = {
+	create: (props) => new JointJSAssociation({ ...props, kind: "composite" }),
+	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
+};
+// Association class: dashed line from an association (midpoint) to a class.
+linkFactories[EditorMode.AssociationClass] = {
+	create: (props) => new JointJSDashedLine(props),
+	canConnect: (source, target) =>
+		source instanceof JointJSAssociation && (target === null || isClass(target)),
+};
+// --- end Feature B ---
+
+inspectors.push({ match: (m) => m instanceof JointJSActor, component: ActorInspector });
  *   toolGroups.push([{ text: "Actor", mode: EditorMode.Actor, hint: "Actor (a)" }]);
  *   menuItems.push({ icon: Foo, label: "Do foo", shortcut: "Ctrl + F", function: doFoo });
  *   panels.push(MyPanel);   // mounted in an absolute overlay over the editor area
@@ -24,17 +41,21 @@ import { exportJSON, exportSVG, importJSON } from "$lib/io";
 import { JointJSClass } from "./components/JointJS/JointJSClass";
 import { JointJSNote } from "./components/JointJS/JointJSNote";
 import { JointJSAssociation } from "./components/JointJS/JointJSAssociation";
+import { JointJSDashedLine } from "./components/JointJS/JointJSDashedLine";
 import { JointJSGeneralization } from "./components/JointJS/JointJSGeneralization";
 import ClassInspector from "./components/view/ClassInspector.svelte";
 import AssociationInspector from "./components/view/AssociationInspector.svelte";
+import GeneralizationInspector from "./components/view/GeneralizationInspector.svelte";
 
 /** Creates a blank element; used on double click on the paper, per editor mode. */
 export const elementFactories: Partial<Record<EditorMode, () => joint.dia.Element>> = {};
 
 export interface LinkFactory {
 	create(props: joint.dia.Link.Attributes): joint.dia.Link;
-	/** `target` is null while the user is still choosing the source element. */
-	canConnect(source: joint.dia.Element, target: joint.dia.Element | null): boolean;
+	/** `target` is null while the user is still choosing the source. Sources/targets may also be links. */
+	canConnect(source: joint.dia.Cell, target: joint.dia.Cell | null): boolean;
+	/** New links reuse the target anchor of an existing incoming link of the same type (joint arrowhead). */
+	mergeTargets?: boolean;
 }
 
 /** A mode that has an entry here is a "linking mode" (handled by Linking.svelte). */
@@ -77,7 +98,7 @@ export const panels: Component<{ selectedCellViews: joint.dia.CellView[] }>[] = 
 // Built-in registrations
 // ---------------------------------------------------------------------------
 
-const isClass = (el: joint.dia.Element | null): boolean => el instanceof JointJSClass;
+const isClass = (el: joint.dia.Cell | null): boolean => el instanceof JointJSClass;
 
 elementFactories[EditorMode.Class] = () => new JointJSClass();
 elementFactories[EditorMode.Panning] = elementFactories[EditorMode.Class];
@@ -90,12 +111,14 @@ linkFactories[EditorMode.Association] = {
 };
 linkFactories[EditorMode.Generalization] = {
 	create: (props) => new JointJSGeneralization(props),
+	mergeTargets: true,
 	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
 };
 
 inspectors.push(
 	{ match: (model) => model instanceof JointJSClass, component: ClassInspector },
 	{ match: (model) => model instanceof JointJSAssociation, component: AssociationInspector },
+	{ match: (model) => model instanceof JointJSGeneralization, component: GeneralizationInspector },
 );
 
 toolGroups.push(
@@ -103,6 +126,9 @@ toolGroups.push(
 		{ text: "Class", mode: EditorMode.Class, hint: "Class (3)" },
 		{ text: "Assoc", mode: EditorMode.Association, hint: "Association (4)" },
 		{ text: "Gener", mode: EditorMode.Generalization, hint: "Generalization (5)" },
+		{ text: "AsCl", mode: EditorMode.AssociationClass, hint: "Association class (6)" },
+		{ text: "Aggr", mode: EditorMode.Aggregation, hint: "Aggregation (7)" },
+		{ text: "Comp", mode: EditorMode.Composition, hint: "Composition (8)" },
 	],
 	[{ text: "Note", mode: EditorMode.Note, hint: "Note (0)" }],
 );
