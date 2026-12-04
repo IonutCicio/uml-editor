@@ -258,29 +258,29 @@ You can preview the production build with `npm run preview`.
     - [x] assets/
         - [x] favicon.svg _(new project icon)_
     - [x] components/
-        - [x] Editor.svelte _(data-driven via `registry.ts`, panels overlay, Esc closes dialogs)_
-        - [x] Toolbar.svelte _(diagram title, hints, help, settings, export selection)_
+        - [x] Editor.svelte _(data-driven via `registry.ts`, fixed style column, non-modal side inspector with live preview: double / right click opens, Esc cancels, Ctrl+Enter saves)_
+        - [x] Toolbar.svelte _(diagram title, full tool names with shortcut tooltips, per-mode instructions in the hint bar, help, settings, export selection)_
         - [x] JointJS/
             - [ ] ClassResizeTool.ts
             - [x] JointJSActor.ts
-            - [x] JointJSAssociation.ts _(roles, aggregation / composition, labels)_
+            - [x] JointJSAssociation.ts _(roles, aggregation / composition diamond, labels above the line, invalid multiplicities flagged)_
             - [x] JointJSClass.ts _(diagnostics, stereotypes, text color, min size from anchors)_
             - [x] JointJSDashedLine.ts _(association class)_
             - [x] JointJSGeneralization.ts _(name, {disjoint, complete})_
-            - [x] JointJSInstanceOf.ts
-            - [x] JointJSLink.ts
+            - [x] JointJSInstanceOf.ts _(«instanceOf» above the line)_
+            - [x] JointJSLink.ts _(shared label placement helpers, links end on the use case ellipse)_
             - [x] JointJSNote.ts
             - [x] JointJSObject.ts _(new)_
-            - [x] JointJSPackage.ts _(new, nesting via embed)_
+            - [x] JointJSPackage.ts _(new, nesting via embed, grows to contain its children)_
             - [x] JointJSUseCase.ts _(new)_
         - [x] capabilities/
-            - [x] Alignment.svelte _(new: alignment guides, reference points, overlap resolution)_
+            - [x] Alignment.svelte _(new: alignment guides, reference points, overlap resolution between all elements with the same parent)_
             - [x] CopyPaste.svelte _(system clipboard)_
-            - [x] History.svelte
+            - [x] History.svelte _(UI over `history.ts`; buttons stay visible when disabled)_
             - [x] Linking.svelte _(generic, driven by `linkFactories`; vertices, straightening)_
             - [x] Panning.svelte
-            - [x] Selection.svelte _(all directions, additive with Ctrl / Shift)_
-            - [x] Zoom.svelte
+            - [x] Selection.svelte _(all directions, additive with Ctrl / Shift, one undo step per move / delete, no selection in linking modes)_
+            - [x] Zoom.svelte _(wheel pans, Ctrl + wheel / pinch zooms)_
         - [x] view/
             - [x] ColorPicker.svelte
             - [x] AssociationInspector.svelte
@@ -290,10 +290,10 @@ You can preview the production build with `npm run preview`.
             - [x] NoteInspector.svelte _(new)_
             - [x] ObjectInspector.svelte _(new)_
             - [x] PackageInspector.svelte _(new)_
-            - [x] PropertyInspector.svelte _(style panel for the selection)_
-            - [x] SettingsDialog.svelte _(new)_
+            - [x] PropertyInspector.svelte _(style panel for the selection; text color only on text, contrast from model colors, consistent mixed values)_
+            - [x] SettingsDialog.svelte _(new, changes apply live)_
             - [x] UseCaseInspector.svelte _(new, also Actor and Link)_
-            - [x] WarningsPanel.svelte _(new)_
+            - [x] WarningsPanel.svelte _(new, one row per problem with context)_
     - [~] types/ (PLANNING TO REMOVE)
         - [~] uml.ts (PLANNING TO REMOVE)
     - [x] validation/ (REMOVED)
@@ -301,11 +301,13 @@ You can preview the production build with `npm run preview`.
     - [x] collections.svelte.ts (REMOVED)
     - [x] colors.ts _(new: color parsing, WCAG contrast)_
     - [~] index.ts _(diagnostics, stereotypes, `diagramConfig` done; maybe I should move `paper`, `graph` and other stuff here...)_
-    - [x] io.ts _(new: import / export JSON, SVG, PNG, config, diagram title)_
+    - [x] history.ts _(new: command-based undo / redo, 100 steps, stable ids, saves on commit)_
+    - [x] io.ts _(new: import / export JSON, SVG, PNG with embedded font, config, diagram title)_
     - [ ] palette.ts
+    - [x] recording.ts _(new: history recording state, avoids an import cycle)_
     - [x] registry.ts _(new: extension points)_
     - [x] utils.ts _(I/O moved to `io.ts`, complete `EditorMode`)_
-    - [x] validation.ts _(new: global validation)_
+    - [x] validation.ts _(new: global validation, role multiplicities)_
 
 view/
     features/
