@@ -9,12 +9,13 @@ export const JointJSDashedLine = joint.dia.Link.define(
     {
         ...joint.dia.Link.prototype.defaults,
         attrs: {
-            name: "link",
             line: {
                 connection: true,
                 stroke: "black",
-                "stroke-dasharray": "3", // 5.5
-                strokeWidth: 2,
+                "stroke-dasharray": "5 3",
+                strokeWidth: 1,
+                sourceMarker: null,
+                targetMarker: null,
                 fill: "none"
             },
             wrapper: {
@@ -66,8 +67,8 @@ export const JointJSDashedLine = joint.dia.Link.define(
         },
 
         update: function(this: IUMLLink) {
-            const name = this.get("name") || "link";
-            const nameLabelLength = lengthToGridEven(measureText(name).width);
+            const name = this.get("name") || "";
+            const nameLabelLength = name ? lengthToGridEven(measureText(name).width) : 0;
 
             this.label(0, {
                 attrs: {
