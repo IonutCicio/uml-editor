@@ -7,7 +7,7 @@
  *   elementFactories[EditorMode.Actor] = () => new JointJSActor();
  *   linkFactories[EditorMode.Link] = { create: (p) => new JointJSLink(p), canConnect: (s, t) => ... };
  *   inspectors.push({ match: (m) => m instanceof JointJSActor, component: ActorInspector });
- *   toolGroups.push([{ text: "Actor", mode: EditorMode.Actor, hint: "Actor (a)" }]);
+ *   toolGroups.push([{ text: "Actor", mode: EditorMode.Actor, hint: "Double click on the paper to create an actor." }]);
  *   menuItems.push({ icon: Foo, label: "Do foo", shortcut: "Ctrl + F", function: doFoo });
  *   panels.push(MyPanel);   // mounted in an absolute overlay over the editor area
  *
@@ -55,8 +55,10 @@ export interface Inspector {
 export const inspectors: Inspector[] = [];
 
 export interface ToolEntry {
+	/** Full name shown on the button. */
 	text: string;
 	mode: EditorMode;
+	/** Usage instructions shown in the hint bar (name/shortcut are added by the toolbar). */
 	hint?: string;
 }
 
@@ -125,14 +127,14 @@ inspectors.push(
 
 toolGroups.push(
 	[
-		{ text: "Class", mode: EditorMode.Class, hint: "Class (3)" },
-		{ text: "Assoc", mode: EditorMode.Association, hint: "Association (4)" },
-		{ text: "Gener", mode: EditorMode.Generalization, hint: "Generalization (5)" },
-		{ text: "AsCl", mode: EditorMode.AssociationClass, hint: "Association class (6)" },
-		{ text: "Aggr", mode: EditorMode.Aggregation, hint: "Aggregation (7)" },
-		{ text: "Comp", mode: EditorMode.Composition, hint: "Composition (8)" },
+		{ text: "Class", mode: EditorMode.Class, hint: "Double click on the paper to create a class. Double click a class to edit it." },
+		{ text: "Association", mode: EditorMode.Association, hint: "Click a class to start, then another class to finish. Esc cancels." },
+		{ text: "Generalization", mode: EditorMode.Generalization, hint: "Click the child class, then the parent class. Esc cancels." },
+		{ text: "Association class", mode: EditorMode.AssociationClass, hint: "Click an association, then the class that describes it. Esc cancels." },
+		{ text: "Aggregation", mode: EditorMode.Aggregation, hint: "Click the whole class, then the part class. Esc cancels." },
+		{ text: "Composition", mode: EditorMode.Composition, hint: "Click the whole class, then the part class. Esc cancels." },
 	],
-	[{ text: "Note", mode: EditorMode.Note, hint: "Note (0)" }],
+	[{ text: "Note", mode: EditorMode.Note, hint: "Double click on the paper to create a note." }],
 );
 
 menuItems.push(
@@ -199,15 +201,15 @@ inspectors.push(
 
 toolGroups.push(
 	[
-		{ text: "Object", mode: EditorMode.Object, hint: "Object (o)" },
-		{ text: "Link", mode: EditorMode.Link, hint: "Link (l)" },
-		{ text: "InstOf", mode: EditorMode.InstanceOf, hint: "InstanceOf (f)" },
+		{ text: "Object", mode: EditorMode.Object, hint: "Double click on the paper to create an object." },
+		{ text: "Link", mode: EditorMode.Link, hint: "Click an object (or actor/use case), then another. Esc cancels." },
+		{ text: "Instance of", mode: EditorMode.InstanceOf, hint: "Click an object, then its class. Esc cancels." },
 	],
 	[
-		{ text: "Actor", mode: EditorMode.Actor, hint: "Actor (a)" },
-		{ text: "UseCase", mode: EditorMode.UseCase, hint: "Use case (u)" },
+		{ text: "Actor", mode: EditorMode.Actor, hint: "Double click on the paper to create an actor." },
+		{ text: "Use case", mode: EditorMode.UseCase, hint: "Double click on the paper to create a use case." },
 	],
-	[{ text: "Package", mode: EditorMode.Package, hint: "Package (p)" }],
+	[{ text: "Package", mode: EditorMode.Package, hint: "Double click on the paper to create a package; drag a class into it to nest it." }],
 );
 
 installPackageEmbedding(paper, graph);

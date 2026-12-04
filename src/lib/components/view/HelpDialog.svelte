@@ -40,17 +40,17 @@
 		{ label: "Undo / redo", key: "Ctrl + Z / Ctrl + Shift + Z" },
 		{ label: "Delete selection", key: "Delete / Backspace" },
 		{ label: "Deselect, close menus and dialogs", key: "Esc" },
-		{ label: "Export PNG", key: "Ctrl + Shift + E" },
 		{ label: "Zoom", key: "Ctrl + + / Ctrl + -" },
 	];
 
 	const mouse = [
 		["Double click on the paper", "create an element (depends on the current mode)"],
-		["Right click on an element", "open its inspector"],
+		["Double click on an element", "open its inspector (right click also works)"],
+		["In the inspector", "Esc cancel, Ctrl + Enter save"],
 		["Click / drag", "select / move; drag on the paper for a selection rectangle"],
 		["Shift or Ctrl + click", "add to / remove from the selection"],
 		["Middle mouse drag", "pan the paper"],
-		["Ctrl + wheel", "zoom"],
+		["Wheel", "pan; Ctrl + wheel / pinch: zoom"],
 	];
 </script>
 
