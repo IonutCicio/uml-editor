@@ -15,7 +15,8 @@
 	import Toolbar from "./Toolbar.svelte";
 	import Selection from "./capabilities/Selection.svelte";
 	import Panning from "./capabilities/Panning.svelte";
-	import { onMount, tick } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
+	import { begin, commit, onApplied, transact } from "$lib/history";
 	import Linking from "./capabilities/Linking.svelte";
 	import PropertyInspector from "./view/PropertyInspector.svelte";
 	import CopyPaste from "./capabilities/CopyPaste.svelte";
@@ -49,6 +50,34 @@
 		}
 
 		isPaperReady = true;
+	});
+
+	// After undo / redo / cancel cells may have been removed or re-created (same id,
+	// new model): re-map the selection and the inspected cell by id.
+	const stopApplied = onApplied((): void => {
+		const live = (view: joint.dia.CellView): joint.dia.CellView | undefined => {
+			const cell = graph.getCell(view.model.id);
+			return cell ? (paper.findViewByModel(cell) ?? undefined) : undefined;
+		};
+		selectedCellViews = selectedCellViews
+			.map(live)
+			.filter((view): view is joint.dia.CellView => !!view);
+		if (inspectedCellView) {
+			inspectedCellView = live(inspectedCellView);
+		}
+	});
+	onDestroy(stopApplied);
+
+	// Opening an inspector opens one history command ("edit"), closed with the dialog.
+	let inspectorCommandOpen = false;
+	$effect((): void => {
+		if (inspectedCellView && !inspectorCommandOpen) {
+			inspectorCommandOpen = true;
+			begin("edit");
+		} else if (!inspectedCellView && inspectorCommandOpen) {
+			inspectorCommandOpen = false;
+			commit();
+		}
 	});
 
 	// Expose the configured font to CSS (see app.css).
@@ -148,8 +177,10 @@
 				return;
 			}
 
-			obj.position(x, y);
-			obj.addTo(graph);
+			transact("create", () => {
+				obj.position(x, y);
+				obj.addTo(graph);
+			});
 			selectedCellViews = [paper.findViewByModel(obj)];
 		},
 	);

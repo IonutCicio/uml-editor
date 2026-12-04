@@ -4,9 +4,9 @@
 		EditorMode,
 		graph,
 		paper,
-		pauseGraphToJSON,
 		snapSizeToClosest,
 	} from "$lib/utils";
+	import { transact } from "$lib/history";
 	import { diagramConfig } from "$lib";
 	import { get } from "svelte/store";
 	import { linkFactories } from "$lib/registry";
@@ -56,10 +56,8 @@
 
 	function resetPreview(): void {
 		if (previewLink) {
-			$pauseGraphToJSON = true;
 			previewLink.remove();
 			previewLink = undefined;
-			$pauseGraphToJSON = false;
 		}
 
 		temporaryPreviewCoordinates = undefined;
@@ -218,8 +216,6 @@
 	}
 
 	function handleMouseMove(event: MouseEvent): void {
-		$pauseGraphToJSON = true;
-
 		if (!isInLinkingMode) {
 			return;
 		}
@@ -239,14 +235,12 @@
 		const closestCell = getClosestCell(cursor);
 		if (!closestCell) {
 			temporaryPreviewCoordinates = undefined;
-			$pauseGraphToJSON = false;
 			return;
 		}
 
 		temporaryPreviewCoordinates = coordinatesFor(closestCell, cursor);
 		const temp = temporaryPreviewCoordinates;
 		if (!temp) {
-			$pauseGraphToJSON = false;
 			return;
 		}
 
@@ -269,7 +263,8 @@
 					{ ...temp, direction: OPPOSITE[temp.direction ?? "top"] },
 				);
 
-		previewLink = new joint.shapes.standard.Link();
+		// `ephemeral`: the preview is never recorded in the history nor saved.
+		previewLink = new joint.shapes.standard.Link({ ephemeral: true } as any);
 		previewLink.addTo(graph);
 		previewLink.set({
 			source: { id: source.id, anchor: anchorOf(source) },
@@ -292,8 +287,6 @@
 				},
 			},
 		});
-
-		$pauseGraphToJSON = false;
 	}
 
 	/**
@@ -400,10 +393,11 @@
 			}
 		}
 
-		// resetPreview() needs to be called here.
-		// The previewLink is removed before triggering a save to localStorage.
-		resetPreview();
-		link.addTo(graph);
+		// The whole creation (link + straightening + merged anchors) is one undo step.
+		transact("link", () => {
+			resetPreview();
+			link.addTo(graph);
+		});
 	}
 
 	paper.on("blank:pointerdown", handlePointerDown);

@@ -8,7 +8,6 @@ import { JointJSGeneralization } from "./components/JointJS/JointJSGeneralizatio
 import { JointJSInstanceOf } from "./components/JointJS/JointJSInstanceOf";
 import { JointJSLink } from "./components/JointJS/JointJSLink";
 import { JointJSNote } from "./components/JointJS/JointJSNote";
-import { writable } from 'svelte/store';
 import { JointJSObject } from "./components/JointJS/JointJSObject";
 import { JointJSUseCase } from "./components/JointJS/JointJSUseCase";
 import { JointJSPackage } from "./components/JointJS/JointJSPackage";
@@ -35,17 +34,6 @@ export const graph: joint.dia.Graph = new joint.dia.Graph(
 	{},
 	{ cellNamespace },
 );
-
-export let pauseGraphToJSON = writable(false);
-
-graph.on("add remove change batch:stop", function() {
-	if (get(pauseGraphToJSON)) {
-		return;
-	}
-
-	localStorage.setItem("diagram", JSON.stringify(graph.toJSON()));
-});
-
 
 export const paper: joint.dia.Paper = new joint.dia.Paper({
 	model: graph,

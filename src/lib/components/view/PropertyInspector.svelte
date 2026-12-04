@@ -1,8 +1,9 @@
 <script lang="ts">
 	import * as joint from "@joint/core";
+	import { onDestroy } from "svelte";
 	import { get } from "svelte/store";
 	import { diagramConfig } from "$lib";
-	import { graph, pauseGraphToJSON } from "$lib/utils";
+	import { begin, commit, transact } from "$lib/history";
 	import { contrastRatio } from "$lib/colors";
 	import { JointJSClass } from "../JointJS/JointJSClass";
 	import ColorPicker from "./ColorPicker.svelte";
@@ -102,21 +103,44 @@
 		return worst !== undefined && worst < 4.5 ? worst : undefined;
 	});
 
-	function apply(change: (model: joint.dia.Cell) => void): void {
-		// One history step / one save for the whole multi-cell change.
-		pauseGraphToJSON.set(true);
-		try {
+	// Rapid colour changes (picker sliders / typing) are coalesced into one step.
+	let styleOpen = false;
+	let styleTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function closeStyle(): void {
+		clearTimeout(styleTimer);
+		if (styleOpen) {
+			styleOpen = false;
+			commit();
+		}
+	}
+
+	onDestroy(closeStyle);
+
+	function apply(change: (model: joint.dia.Cell) => void, coalesce = false): void {
+		const run = (): void => {
 			for (const model of models) {
 				change(model);
 			}
-		} finally {
-			pauseGraphToJSON.set(false);
+		};
+
+		if (coalesce) {
+			if (!styleOpen) {
+				styleOpen = true;
+				begin("style");
+			}
+			run();
+			clearTimeout(styleTimer);
+			styleTimer = setTimeout(closeStyle, 500);
+		} else {
+			closeStyle();
+			// One history step for the whole multi-cell change.
+			transact("style", run);
 		}
-		graph.trigger("change");
 		tick++;
 	}
 
-	function setStroke(color: string): void {
+	function setStroke(color: string, coalesce = false): void {
 		apply((model) => {
 			if (model.isLink()) {
 				model.attr("line/stroke", color);
@@ -129,7 +153,7 @@
 					model.attr("divider/stroke", color);
 				}
 			}
-		});
+		}, coalesce);
 	}
 
 	function setStrokeWidth(width: number): void {
@@ -160,7 +184,7 @@
 		});
 	}
 
-	function setTextColor(color: string): void {
+	function setTextColor(color: string, coalesce = false): void {
 		apply((model) => {
 			model.set("textColor", color);
 			if (model.isLink()) {
@@ -175,7 +199,7 @@
 					model.attr(`${selector}/fill`, color);
 				}
 			}
-		});
+		}, coalesce);
 	}
 </script>
 
@@ -188,7 +212,7 @@
 		<span class="text-sm">Fill</span>
 		<ColorPicker
 			color={fill}
-			onchange={(color: string): void => apply((m) => m.isElement() && m.attr("body/fill", color))}
+			onchange={(color: string): void => apply((m) => m.isElement() && m.attr("body/fill", color), true)}
 		/>
 	{/if}
 
@@ -197,15 +221,15 @@
 		<ColorPicker
 			color={nameFill}
 			onchange={(color: string): void =>
-				apply((m) => m instanceof JointJSClass && m.attr("nameRect/fill", color))}
+				apply((m) => m instanceof JointJSClass && m.attr("nameRect/fill", color), true)}
 		/>
 	{/if}
 
 	<span class="text-sm">Stroke</span>
-	<ColorPicker color={stroke} onchange={setStroke} />
+	<ColorPicker color={stroke} onchange={(color: string): void => setStroke(color, true)} />
 
 	<span class="text-sm">Text color</span>
-	<ColorPicker color={textColor} onchange={setTextColor} />
+	<ColorPicker color={textColor} onchange={(color: string): void => setTextColor(color, true)} />
 
 	{#if lowContrast !== undefined}
 		<p class="text-xs text-amber-700" role="alert">

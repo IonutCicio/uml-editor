@@ -6,24 +6,7 @@
  *
  *   elementFactories[EditorMode.Actor] = () => new JointJSActor();
  *   linkFactories[EditorMode.Link] = { create: (p) => new JointJSLink(p), canConnect: (s, t) => ... };
- *   // --- Feature B: associations ---
-linkFactories[EditorMode.Aggregation] = {
-	create: (props) => new JointJSAssociation({ ...props, kind: "shared" }),
-	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
-};
-linkFactories[EditorMode.Composition] = {
-	create: (props) => new JointJSAssociation({ ...props, kind: "composite" }),
-	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
-};
-// Association class: dashed line from an association (midpoint) to a class.
-linkFactories[EditorMode.AssociationClass] = {
-	create: (props) => new JointJSDashedLine(props),
-	canConnect: (source, target) =>
-		source instanceof JointJSAssociation && (target === null || isClass(target)),
-};
-// --- end Feature B ---
-
-inspectors.push({ match: (m) => m instanceof JointJSActor, component: ActorInspector });
+ *   inspectors.push({ match: (m) => m instanceof JointJSActor, component: ActorInspector });
  *   toolGroups.push([{ text: "Actor", mode: EditorMode.Actor, hint: "Actor (a)" }]);
  *   menuItems.push({ icon: Foo, label: "Do foo", shortcut: "Ctrl + F", function: doFoo });
  *   panels.push(MyPanel);   // mounted in an absolute overlay over the editor area
@@ -116,6 +99,23 @@ linkFactories[EditorMode.Generalization] = {
 	mergeTargets: true,
 	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
 };
+
+// --- Feature B: associations ---
+linkFactories[EditorMode.Aggregation] = {
+	create: (props) => new JointJSAssociation({ ...props, kind: "shared" }),
+	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
+};
+linkFactories[EditorMode.Composition] = {
+	create: (props) => new JointJSAssociation({ ...props, kind: "composite" }),
+	canConnect: (source, target) => isClass(source) && (target === null || isClass(target)),
+};
+// Association class: dashed line from an association (midpoint) to a class.
+linkFactories[EditorMode.AssociationClass] = {
+	create: (props) => new JointJSDashedLine(props),
+	canConnect: (source, target) =>
+		source instanceof JointJSAssociation && (target === null || isClass(target)),
+};
+// --- end Feature B ---
 
 inspectors.push(
 	{ match: (model) => model instanceof JointJSClass, component: ClassInspector },
@@ -213,3 +213,16 @@ toolGroups.push(
 installPackageEmbedding(paper, graph);
 // --- Feature A: validation ---
 panels.push(WarningsPanel);
+
+// Startup check: every creation mode offered by the toolbar must have a factory.
+for (const group of toolGroups) {
+	for (const { mode, text } of group) {
+		if (mode === EditorMode.Panning || mode === EditorMode.Selection) {
+			continue;
+		}
+		console.assert(
+			!!(elementFactories[mode] || linkFactories[mode]),
+			`registry: toolbar mode "${text}" (${EditorMode[mode]}) has no element/link factory`,
+		);
+	}
+}

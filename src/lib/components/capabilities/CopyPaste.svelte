@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { cellNamespace, graph, paper, pauseGraphToJSON } from "$lib/utils";
+	import { cellNamespace, graph, paper } from "$lib/utils";
+	import { transact } from "$lib/history";
 	import * as joint from "@joint/core";
 
 	let {
@@ -83,10 +84,7 @@
 			}
 		});
 
-		graph.startBatch("paste");
-		graph.addCells(clonedCells);
-		$pauseGraphToJSON = false;
-		graph.stopBatch("paste");
+		transact("paste", () => graph.addCells(clonedCells));
 		selectedCellViews = clonedCells.map((cell) =>
 			paper.findViewByModel(cell),
 		);
