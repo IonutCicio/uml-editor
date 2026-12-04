@@ -52,28 +52,22 @@
 
 	const showHints = persisted<boolean>("showHints", true);
 
-	// Usage text per mode; backticks mark <code> segments. Unknown modes fall back to label + shortcut.
+	// Usage text for the built-in modes; the others use `hint` from toolGroups. Backticks mark <code> segments.
 	const MODE_HINTS: Partial<Record<EditorMode, string>> = {
-		[EditorMode.Panning]: "Drag the paper to pan. Middle mouse pans in any mode, `Ctrl` + `+`/`-` zooms.",
-		[EditorMode.Selection]: "Click to select (`Shift`/`Ctrl` for multiple), drag to move, right click to inspect, double click on the paper to create a class.",
-		[EditorMode.Class]: "Double click on the paper to create a class. Right click a class to edit it.",
-		[EditorMode.Association]: "Click a class to start, click another class to finish. `Esc` cancels.",
-		[EditorMode.Generalization]: "Click the child class to start, click the parent class to finish. `Esc` cancels.",
-		[EditorMode.Note]: "Double click on the paper to create a note.",
+		[EditorMode.Panning]: "Drag the paper to pan. Middle mouse pans in any mode, wheel pans, `Ctrl` + wheel zooms.",
+		[EditorMode.Selection]: "Click to select (`Shift`/`Ctrl` for multiple), drag to move, double click an element to inspect it.",
 	};
 
+	function tooltip(mode: EditorMode): string {
+		const shortcut = EditorMode.toShortcut(mode);
+		return EditorMode.label(mode) + (shortcut ? ` (${shortcut})` : "");
+	}
+
 	const hint = $derived.by((): string => {
-		const known = MODE_HINTS[editorMode];
-		if (known) {
-			return known;
-		}
-		const tool = toolGroups.flat().find((t) => t.mode === editorMode);
 		const shortcut = EditorMode.toShortcut(editorMode);
-		return (
-			(tool?.hint ?? EditorMode.label(editorMode)) +
-			(shortcut ? ` (\`${shortcut}\`)` : "") +
-			" mode."
-		);
+		const instructions =
+			MODE_HINTS[editorMode] ?? toolGroups.flat().find((t) => t.mode === editorMode)?.hint ?? "";
+		return `${EditorMode.label(editorMode)}${shortcut ? ` (\`${shortcut}\`)` : ""}: ${instructions}`.trim();
 	});
 
 	$effect((): void => {
@@ -82,14 +76,14 @@
 </script>
 
 <div
-	class="w-full flex items-center gap-2 bg-white p-2 border-b border-gray-300"
+	class="w-full flex flex-wrap items-center gap-x-2 gap-y-1 bg-white p-2 border-b border-gray-300"
 >
 	<img src={favicon} alt="UML editor" class="w-7 h-7" />
 	<input
 		type="text"
 		aria-label="Diagram title"
 		title="Diagram title"
-		class="w-44 h-8"
+		class="w-56 min-w-32 h-8"
 		bind:value={$diagramTitle}
 	/>
 	<hr class="h-5 w-0 border-l" />
@@ -115,13 +109,13 @@
 		{#if index == 0}
 			<hr class="h-5 w-0 border-l" />
 		{:else}
-			-
+			<span class="text-gray-300" aria-hidden="true">|</span>
 		{/if}
 		{#each toolsCollection as tool}
 			<button
-				title={tool.hint ?? EditorMode.label(tool.mode)}
+				title={tooltip(tool.mode)}
 				class:selected={editorMode == tool.mode}
-				class="word relative"
+				class="word relative whitespace-nowrap"
 				onclick={() => (editorMode = tool.mode)}
 			>
 				{tool.text}
@@ -173,6 +167,16 @@
 		</button>
 	</div>
 {/if}
+
+<style>
+	:global(button:focus:not(:focus-visible)) {
+		outline: none;
+	}
+	:global(button.icon:disabled) {
+		opacity: 0.3;
+		cursor: not-allowed;
+	}
+</style>
 
 <div
 	id="application-menu"

@@ -71,9 +71,75 @@ type CellsInput = joint.dia.CellView[] | undefined;
 
 const PADDING = 10;
 
-function buildSVG(
+// ---------------------------------------------------------------------------
+// Font embedding (exported SVG/PNG must not depend on the page CSS)
+// ---------------------------------------------------------------------------
+
+/** Families the app loads from a web font (see app.html); value = stylesheet that declares them. */
+const WEB_FONT_STYLESHEETS: Record<string, string> = {
+	"cascadia code":
+		"https://fonts.googleapis.com/css2?family=Cascadia+Code:ital,wght@0,200..700;1,200..700&display=swap",
+};
+
+const fontCssCache = new Map<string, Promise<string>>();
+
+function toBase64(buffer: ArrayBuffer): string {
+	const bytes = new Uint8Array(buffer);
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
+
+function primaryFamily(fontFamily: string): string {
+	return fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+}
+
+/** `@font-face` rule with the font file inlined as a base64 data URL ("" if unavailable). */
+async function loadEmbeddedFontCss(family: string): Promise<string> {
+	const sheetUrl = WEB_FONT_STYLESHEETS[family.toLowerCase()];
+	if (!sheetUrl) {
+		return "";
+	}
+
+	const css = await (await fetch(sheetUrl)).text();
+	// The sheet has one @font-face per unicode-range subset: embed only the latin one.
+	const blocks = css.match(/(?:\/\*[^*]*\*\/\s*)?@font-face\s*{[^}]*}/g) ?? [];
+	const block = blocks.find((b) => /\/\*\s*latin\s*\*\//.test(b)) ?? blocks[blocks.length - 1];
+	const url = block && /url\(([^)]+)\)/.exec(block)?.[1].replace(/^["']|["']$/g, "");
+	if (!url) {
+		return "";
+	}
+
+	const response = await fetch(url);
+	const mime = response.headers.get("content-type")?.split(";")[0] || "font/woff2";
+	const data = toBase64(await response.arrayBuffer());
+	const weight = /font-weight:\s*([^;]+);/.exec(block)?.[1] ?? "300";
+	return `@font-face { font-family: '${family}'; font-style: normal; font-weight: ${weight}; src: url(data:${mime};base64,${data}) format('woff2'); }`;
+}
+
+async function fontStyleText(): Promise<string> {
+	const fontFamily = get(diagramConfig).fontFamily || "monospace";
+	const family = primaryFamily(fontFamily);
+
+	let faces = "";
+	try {
+		if (!fontCssCache.has(family)) {
+			fontCssCache.set(family, loadEmbeddedFontCss(family));
+		}
+		faces = await fontCssCache.get(family)!;
+	} catch (err) {
+		fontCssCache.delete(family);
+		console.warn("Could not embed font, falling back to monospace", err);
+	}
+
+	return `${faces}\ntext, tspan { font-family: '${family}', monospace; font-weight: 300; }`;
+}
+
+async function buildSVG(
 	cellViews?: CellsInput,
-): { svg: SVGSVGElement; width: number; height: number } | undefined {
+): Promise<{ svg: SVGSVGElement; width: number; height: number } | undefined> {
 	const original = paper.el.querySelector("svg");
 	if (!original) {
 		return;
@@ -124,6 +190,10 @@ function buildSVG(
 		});
 	}
 
+	const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+	style.textContent = await fontStyleText();
+	svg.insertBefore(style, svg.firstChild);
+
 	return { svg, width, height };
 }
 
@@ -131,8 +201,8 @@ function buildSVG(
 // Export (all functions accept an optional selection of cell views)
 // ---------------------------------------------------------------------------
 
-export function exportSVG(cellViews?: CellsInput): void {
-	const built = buildSVG(cellViews);
+export async function exportSVG(cellViews?: CellsInput): Promise<void> {
+	const built = await buildSVG(cellViews);
 	if (!built) {
 		return;
 	}
@@ -146,16 +216,12 @@ export function exportSVG(cellViews?: CellsInput): void {
 }
 
 export async function exportPNG(cellViews?: CellsInput): Promise<void> {
-	const built = buildSVG(cellViews);
+	const built = await buildSVG(cellViews);
 	if (!built) {
 		return;
 	}
 
 	const { svg, width, height } = built;
-	const fontFamily = getComputedStyle(document.body).fontFamily;
-	const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-	style.textContent = `text, tspan { font-family: ${fontFamily}; }`;
-	svg.insertBefore(style, svg.firstChild);
 
 	const url = URL.createObjectURL(
 		new Blob([new XMLSerializer().serializeToString(svg)], {
@@ -170,6 +236,9 @@ export async function exportPNG(cellViews?: CellsInput): Promise<void> {
 			image.onerror = () => reject(new Error("Could not render SVG"));
 			image.src = url;
 		});
+		// Make sure the embedded font is decoded before drawing to the canvas.
+		await image.decode().catch(() => {});
+		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		const scale = 2;
 		const canvas = document.createElement("canvas");
@@ -212,7 +281,7 @@ export function exportJSON(cellViews?: CellsInput): void {
 	);
 }
 
-export const exportSelectionSVG = (): void => exportSVG(get(selection));
+export const exportSelectionSVG = (): Promise<void> => exportSVG(get(selection));
 export const exportSelectionPNG = (): Promise<void> => exportPNG(get(selection));
 export const exportSelectionJSON = (): void => exportJSON(get(selection));
 

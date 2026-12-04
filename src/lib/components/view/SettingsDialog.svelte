@@ -52,6 +52,7 @@
 		return /^#[0-9a-f]{6}$/i.test(result) ? result : "#000000";
 	}
 
+	/** Live apply: called on every input; invalid numbers fall back to a sane minimum. */
 	function apply(): void {
 		const config = structuredClone($state.snapshot(draft));
 		config.gridSize = Math.max(1, Number(config.gridSize) || 1);
@@ -75,16 +76,17 @@
 			$settingsOpen = false;
 		}
 	}}
-	class="m-auto p-4 rounded-md border border-gray-300 w-96"
+	class="m-auto p-4 rounded-md border border-gray-300 w-max max-w-[95vw]"
 >
 	<h2 class="font-bold! mb-3">Settings</h2>
 
-	<div class="grid grid-cols-[8rem_1fr] items-center gap-x-3 gap-y-2">
+	<div class="grid grid-cols-[max-content_minmax(14rem,1fr)] items-center gap-x-4 gap-y-2" oninput={apply}>
 		<label for="settings-font-family">Font family</label>
 		<input
 			id="settings-font-family"
 			type="text"
 			list="settings-font-presets"
+			class="w-full"
 			bind:value={draft.fontFamily}
 		/>
 		<datalist id="settings-font-presets">
@@ -94,10 +96,10 @@
 		</datalist>
 
 		<label for="settings-font-size">Font size</label>
-		<input id="settings-font-size" type="number" min="6" max="48" bind:value={draft.fontSize} class="px-2 rounded-md border border-gray-300" />
+		<input id="settings-font-size" type="number" min="6" max="48" bind:value={draft.fontSize} class="px-2 rounded-md border border-gray-300 w-full" />
 
 		<label for="settings-grid-size">Grid size</label>
-		<input id="settings-grid-size" type="number" min="1" max="100" bind:value={draft.gridSize} class="px-2 rounded-md border border-gray-300" />
+		<input id="settings-grid-size" type="number" min="1" max="100" bind:value={draft.gridSize} class="px-2 rounded-md border border-gray-300 w-full" />
 
 		<h3 class="col-span-2 mt-2 font-bold!">Default style</h3>
 		{#each styleFields as field}
@@ -120,14 +122,13 @@
 		{/each}
 
 		<label for="settings-stroke-width">Stroke width</label>
-		<input id="settings-stroke-width" type="number" min="0" max="20" bind:value={draft.defaultStyle.strokeWidth} class="px-2 rounded-md border border-gray-300" />
+		<input id="settings-stroke-width" type="number" min="0" max="20" bind:value={draft.defaultStyle.strokeWidth} class="px-2 rounded-md border border-gray-300 w-full" />
 	</div>
 
 	<div class="flex flex-wrap gap-2 mt-4 justify-end">
 		<button class="px-3 py-1 border border-gray-300" onclick={() => importConfig((config) => (draft = structuredClone(config)))}>Import</button>
 		<button class="px-3 py-1 border border-gray-300" onclick={exportConfig}>Export</button>
 		<button class="px-3 py-1 border border-gray-300" onclick={reset}>Reset to defaults</button>
-		<button class="px-3 py-1 border border-gray-300 bg-gray-200" onclick={apply}>Apply</button>
 		<button class="px-3 py-1 border border-gray-300" onclick={() => ($settingsOpen = false)}>Close</button>
 	</div>
 </dialog>

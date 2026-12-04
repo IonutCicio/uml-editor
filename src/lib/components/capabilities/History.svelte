@@ -30,9 +30,9 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<button title="Undo" class="icon" onclick={undo} disabled={!$canUndo}>
+<button title="Undo" class="icon disabled:opacity-30! disabled:cursor-not-allowed" onclick={undo} disabled={!$canUndo}>
 	<Undo size={16} />
 </button>
-<button title="Redo" class="icon" onclick={redo} disabled={!$canRedo}>
+<button title="Redo" class="icon disabled:opacity-30! disabled:cursor-not-allowed" onclick={redo} disabled={!$canRedo}>
 	<Redo size={16} />
 </button>
