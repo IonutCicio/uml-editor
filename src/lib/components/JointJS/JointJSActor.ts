@@ -1,75 +1,72 @@
-import { lengthToGridEven } from '$lib/utils';
+import { snapSize, measureText } from '$lib/utils';
+import { diagramConfig } from '$lib';
+import { get } from 'svelte/store';
 import * as joint from '@joint/core';
 
+const STYLE = get(diagramConfig).defaultStyle;
+
+const LINE = {
+	stroke: STYLE.stroke,
+	strokeWidth: STYLE.strokeWidth,
+	fill: 'none',
+};
+
 export const JointJSActor = joint.dia.Element.define(
-    'custom.JointJSActor',
-    {
-        name: "",
-        size: { width: 90, height: 120 },
-        attrs: {
-            circle: {
-                refCx: '50%',
-                refCy: 20,
-                r: 15,
-                stroke: 'black',
-                fill: 'none',
-                'stroke-width': 2
-            },
-            body: {
-                x1: '50%',
-                y1: 35,
-                x2: '50%',
-                y2: 80,
-                stroke: 'black',
-                'stroke-width': 2
-            },
-            arms: {
-                x1: 10,
-                y1: 55,
-                x2: 80,
-                y2: 55,
-                stroke: 'black',
-                'stroke-width': 2
-            },
-            leftLeg: {
-                x1: '50%',
-                y1: 80,
-                x2: 10,
-                y2: 110,
-                stroke: 'black',
-                'stroke-width': 2
-            },
-            rightLeg: {
-                x1: '50%',
-                y1: 80,
-                x2: 80,
-                y2: 110,
-                stroke: 'black',
-                'stroke-width': 2
-            }
-        }
-    },
-    {
-        markup: [
-            { tagName: 'circle', selector: 'circle' },
-            { tagName: 'line', selector: 'body' },
-            { tagName: 'line', selector: 'arms' },
-            { tagName: 'line', selector: 'leftLeg' },
-            { tagName: 'line', selector: 'rightLeg' }
-        ],
+	'custom.JointJSActor',
+	{
+		name: 'Actor',
+		size: { width: 64, height: 112 },
+		attrs: {
+			head: { ...LINE, fill: STYLE.fill },
+			torso: { ...LINE },
+			arms: { ...LINE },
+			legs: { ...LINE },
+			label: {
+				textAnchor: 'middle',
+				textVerticalAnchor: 'middle',
+				fontSize: get(diagramConfig).fontSize,
+				fontFamily: get(diagramConfig).fontFamily,
+				fill: STYLE.textColor,
+			},
+		},
+	},
+	{
+		markup: [
+			{ tagName: 'circle', selector: 'head' },
+			{ tagName: 'path', selector: 'torso' },
+			{ tagName: 'path', selector: 'arms' },
+			{ tagName: 'path', selector: 'legs' },
+			{ tagName: 'text', selector: 'label' },
+		],
 
-        initialize: function(this) {
-            joint.dia.Element.prototype.initialize.apply(this, arguments as any);
-            this.on(
-                "change:size change:attrs change:name change:content",
-                this.update
-            )
-            this.update();
-        },
+		initialize: function(this: any) {
+			joint.dia.Element.prototype.initialize.apply(this, arguments as any);
+			this.on('change:size change:name', this.update);
+			this.update();
+		},
 
-        update: function(this) {
-            this.resize(70, 110)
-        }
-    }
-)
+		update: function(this: any) {
+			const gs = get(diagramConfig).gridSize;
+			const name: string = this.get('name') ?? '';
+			const width = snapSize(
+				Math.max(64, measureText(name).width + gs),
+				gs * 2,
+				Math.ceil
+			);
+			const height = 112;
 
+			if (this.size().width !== width || this.size().height !== height) {
+				this.resize(width, height);
+			}
+
+			const cx = width / 2;
+			this.attr({
+				head: { cx, cy: 14, r: 12 },
+				torso: { d: `M ${cx} 26 V 58` },
+				arms: { d: `M ${cx - 20} 38 H ${cx + 20}` },
+				legs: { d: `M ${cx - 18} 82 L ${cx} 58 L ${cx + 18} 82` },
+				label: { text: name, x: cx, y: 98 },
+			});
+		},
+	}
+);

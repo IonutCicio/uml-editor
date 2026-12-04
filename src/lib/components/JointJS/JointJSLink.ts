@@ -1,85 +1,76 @@
-//
-import type { IUMLLink } from "$lib/types/uml";
 import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import * as joint from "@joint/core";
-import { lengthToGridEven, measureText } from "$lib/utils";
 
+/** Plain solid line with an optional name label (used for Object links and use-case associations). */
 export const JointJSLink = joint.dia.Link.define(
-    "custom.JointJSLink",
-    {
-        ...joint.dia.Link.prototype.defaults,
-        attrs: {
-            name: "link",
-            line: {
-                connection: true,
-                stroke: "black",
-                "stroke-dasharray": "3", // 5.5
-                strokeWidth: 2,
-                fill: "none"
-            },
-            wrapper: {
-                connection: true,
-                strokeWidth: 20
-            }
-        },
-        labels: [
-            {
-                position: 0.5,
-                attrs: {
-                    text: {
-                        "font-size": get(diagramConfig).fontSize,
-                        "font-style": "italic"
-                    },
-                    rect: {
-                        fill: "white",
-                        stroke: "white",
-                    }
-                }
-            },
-        ]
-    },
-    {
-        markup: [
-            {
-                tagName: "path",
-                selector: "wrapper",
-                attributes: {
-                    "fill": "none",
-                    "cursor": "pointer",
-                    "stroke": "transparent"
-                }
-            },
-            {
-                tagName: "path",
-                selector: "line",
-                attributes: {
-                    "fill": "none",
-                    "pointer-events": "none"
-                }
-            },
-        ],
+	"custom.JointJSLink",
+	{
+		...joint.dia.Link.prototype.defaults,
+		name: "",
+		attrs: {
+			line: {
+				connection: true,
+				stroke: get(diagramConfig).defaultStyle.stroke,
+				strokeWidth: get(diagramConfig).defaultStyle.strokeWidth,
+				fill: "none",
+			},
+			wrapper: {
+				connection: true,
+				strokeWidth: 20,
+			},
+		},
+	},
+	{
+		markup: [
+			{
+				tagName: "path",
+				selector: "wrapper",
+				attributes: {
+					fill: "none",
+					cursor: "pointer",
+					stroke: "transparent",
+				},
+			},
+			{
+				tagName: "path",
+				selector: "line",
+				attributes: {
+					fill: "none",
+					"pointer-events": "none",
+				},
+			},
+		],
 
-        initialize: function(this: IUMLLink) {
-            joint.dia.Link.prototype.initialize.apply(this, arguments as any);
-            this.on("change:name", this.update);
-            this.update();
-        },
+		initialize: function(this: any) {
+			joint.dia.Link.prototype.initialize.apply(this, arguments as any);
+			this.on("change:name", this.update);
+			this.update();
+		},
 
-        update: function(this: IUMLLink) {
-            const name = this.get("name") || "link";
-            const nameLabelLength = lengthToGridEven(measureText(name));
+		update: function(this: any) {
+			const name: string = this.get("name") ?? "";
 
-            this.label(0, {
-                attrs: {
-                    text: { text: name },
-                    rect: {
-                        x: - nameLabelLength / 2,
-                        width: nameLabelLength
-                    }
-                }
-            });
+			if (!name) {
+				if (this.labels().length > 0) {
+					this.labels([]);
+				}
+				return;
+			}
 
-        }
-    }
+			this.labels([
+				{
+					position: 0.5,
+					attrs: {
+						text: {
+							text: name,
+							fontSize: get(diagramConfig).fontSize,
+							fontFamily: get(diagramConfig).fontFamily,
+						},
+						rect: { fill: "white", stroke: "white", strokeWidth: get(diagramConfig).gridSize / 2 },
+					},
+				},
+			]);
+		},
+	}
 );

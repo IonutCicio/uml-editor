@@ -9,8 +9,9 @@ import { JointJSInstanceOf } from "./components/JointJS/JointJSInstanceOf";
 import { JointJSLink } from "./components/JointJS/JointJSLink";
 import { JointJSNote } from "./components/JointJS/JointJSNote";
 import { writable } from 'svelte/store';
-// import { JointJSObject } from "./components/JointJS/JointJSObject";
-// import { JointJSUseCase } from "./components/JointJS/JointJSUseCase";
+import { JointJSObject } from "./components/JointJS/JointJSObject";
+import { JointJSUseCase } from "./components/JointJS/JointJSUseCase";
+import { JointJSPackage } from "./components/JointJS/JointJSPackage";
 import { JointJSDashedLine } from "./components/JointJS/JointJSDashedLine";
 
 export const cellNamespace = {
@@ -23,8 +24,9 @@ export const cellNamespace = {
 		JointJSInstanceOf,
 		JointJSLink,
 		JointJSNote,
-		// JointJSObject,
-		// JointJSUseCase,
+		JointJSObject,
+		JointJSUseCase,
+		JointJSPackage,
 		JointJSDashedLine,
 	},
 };
