@@ -35,9 +35,9 @@ inspectors.push({ match: (m) => m instanceof JointJSActor, component: ActorInspe
  */
 import type { Component } from "svelte";
 import * as joint from "@joint/core";
-import { Download, Folder, Image } from "@lucide/svelte";
+import { Download, Folder, Image, FileImage, Settings, CircleQuestionMark } from "@lucide/svelte";
 import { EditorMode } from "$lib/utils";
-import { exportJSON, exportSVG, importJSON } from "$lib/io";
+import { exportJSON, exportSVG, exportPNG, importJSON, settingsOpen, helpOpen } from "$lib/io";
 import { JointJSClass } from "./components/JointJS/JointJSClass";
 import { JointJSNote } from "./components/JointJS/JointJSNote";
 import { JointJSAssociation } from "./components/JointJS/JointJSAssociation";
@@ -136,9 +136,16 @@ toolGroups.push(
 );
 
 menuItems.push(
-	{ icon: Folder, label: "Import project JSON", shortcut: "Ctrl + I", function: importJSON },
-	{ icon: Download, label: "Save project JSON", shortcut: "Ctrl + S", function: exportJSON },
-	{ icon: Image, label: "Export SVG", shortcut: "Ctrl + E", function: exportSVG },
+	{ icon: Folder, label: "Import project JSON", shortcut: "Ctrl + I", function: () => importJSON() },
+	{ icon: Download, label: "Save project JSON", shortcut: "Ctrl + S", function: () => exportJSON() },
+	{ icon: Image, label: "Export SVG", shortcut: "Ctrl + E", function: () => exportSVG() },
+);
+
+// --- Feature D: app ---
+menuItems.push(
+	{ icon: FileImage, label: "Export PNG", shortcut: "Ctrl + Shift + E", function: () => exportPNG() },
+	{ icon: Settings, label: "Settings", function: () => settingsOpen.set(true) },
+	{ icon: CircleQuestionMark, label: "Help", function: () => helpOpen.set(true) },
 );
 
 // --- Feature E: selection ---
