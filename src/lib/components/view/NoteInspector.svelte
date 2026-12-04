@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onDestroy } from "svelte";
-
 	const { model }: { model: any } = $props();
 
 	let text: string = $state("");
@@ -14,13 +12,11 @@
 			model.set("text", text);
 		}
 	}
-
-	onDestroy(commit);
 </script>
 
 <textarea
 	id="note-text"
-	class="w-2xl h-64 p-4 border border-black"
+	class="w-full h-64 p-4 border border-black"
 	spellcheck="false"
 	bind:value={text}
 	oninput={commit}
