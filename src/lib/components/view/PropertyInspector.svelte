@@ -10,12 +10,14 @@
 
 	const { cellViews }: { cellViews: joint.dia.CellView[] } = $props();
 
+	const SOLID = "solid";
 	const STROKE_STYLES = [
-		{ name: "Solid", value: "", dash: "none" },
+		{ name: "Solid", value: SOLID, dash: "none" },
 		{ name: "Dashed", value: "8 4", dash: "8 4" },
 		{ name: "Dotted", value: "2 4", dash: "2 4" },
 	];
-	const TEXT_SELECTOR = /^(name|label|text|attribute-|operation-)/;
+	// Exact text selectors only: never rects (nameRect, ...).
+	const TEXT_SELECTOR = /^(name|label|text|(attribute|operation)-\d+)$/;
 
 	// Bumped after every change so the derived "common values" are re-read from the models.
 	let tick = $state(0);
@@ -36,12 +38,15 @@
 	}
 	function dashOf(model: joint.dia.Cell): string {
 		const dash = model.attr(model.isLink() ? "line/strokeDasharray" : "body/strokeDasharray");
-		return !dash || dash === "0" || dash === "none" ? "" : String(dash);
+		return !dash || dash === "0" || dash === "none" ? SOLID : String(dash);
 	}
 	function textColorOf(model: joint.dia.Cell): string {
 		const stored = model.get("textColor");
 		if (stored) {
 			return stored;
+		}
+		if (model instanceof JointJSClass) {
+			return get(diagramConfig).defaultStyle.textColor;
 		}
 		if (model.isLink()) {
 			const label = (model as joint.dia.Link).labels()[0];
@@ -84,11 +89,19 @@
 	const strokeStyle = $derived(track(() => common(models, dashOf)));
 	const textColor = $derived(track(() => common(models, textColorOf)));
 
+	// Contrast from the MODEL colours (never the rendered tspans, which carry error styles).
 	const lowContrast = $derived.by((): number | undefined => {
 		tick;
+		if (!fill && !nameFill) {
+			return undefined;
+		}
+		if (elements.length > 0 && (!textColor || (showFill && !fill) || (showNameFill && !nameFill))) {
+			return undefined;
+		}
+		const defaults = get(diagramConfig).defaultStyle;
 		let worst: number | undefined;
 		for (const model of elements) {
-			const text = textColorOf(model);
+			const text = textColorOf(model) || defaults.textColor;
 			const backgrounds = [model.attr("body/fill")];
 			if (model instanceof JointJSClass) {
 				backgrounds.push(model.attr("nameRect/fill"));
@@ -194,6 +207,9 @@
 				});
 				return;
 			}
+			if (model instanceof JointJSClass) {
+				return; // update() reads the textColor attribute
+			}
 			for (const selector of Object.keys(model.attr() ?? {})) {
 				if (TEXT_SELECTOR.test(selector)) {
 					model.attr(`${selector}/fill`, color);
@@ -265,7 +281,7 @@
 				title={style.name}
 				aria-label={style.name}
 				aria-pressed={strokeStyle === style.value}
-				onclick={(): void => setStrokeStyle(style.value)}
+				onclick={(): void => setStrokeStyle(style.value === SOLID ? "" : style.value)}
 			>
 				<svg width="32" height="4" aria-hidden="true">
 					<line

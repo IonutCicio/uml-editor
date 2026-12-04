@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onDestroy } from "svelte";
-
 	/** Edits the `name` attribute (Actor, UseCase, Link). */
 	const { model }: { model: any } = $props();
 
@@ -15,13 +13,11 @@
 			model.set("name", name);
 		}
 	}
-
-	onDestroy(commit);
 </script>
 
 <input
 	id="name"
-	class="w-96 p-2 border border-black"
+	class="w-full p-2 border border-black"
 	spellcheck="false"
 	autocapitalize="off"
 	bind:value={name}

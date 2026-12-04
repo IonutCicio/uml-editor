@@ -11,12 +11,12 @@
 		helpOpen,
 	} from "$lib/io";
 	import { diagramConfig } from "$lib";
-	import { elementFactories, inspectors, panels } from "$lib/registry";
+	import { elementFactories, inspectors, linkFactories, panels } from "$lib/registry";
 	import Toolbar from "./Toolbar.svelte";
 	import Selection from "./capabilities/Selection.svelte";
 	import Panning from "./capabilities/Panning.svelte";
 	import { onDestroy, onMount, tick } from "svelte";
-	import { begin, commit, onApplied, transact } from "$lib/history";
+	import { begin, cancel, commit, onApplied, transact } from "$lib/history";
 	import Linking from "./capabilities/Linking.svelte";
 	import PropertyInspector from "./view/PropertyInspector.svelte";
 	import CopyPaste from "./capabilities/CopyPaste.svelte";
@@ -24,7 +24,8 @@
 	import HelpDialog from "./view/HelpDialog.svelte";
 
 	let paperElement: HTMLElement;
-	let inspectedCellViewDialogElement: HTMLDialogElement;
+	let inspectorElement: HTMLElement | undefined = $state();
+	const STYLE_COLUMN_WIDTH = 240;
 	let isPaperReady: boolean = $state(false);
 
 	let mouseButton: number = $state(0);
@@ -34,6 +35,9 @@
 
 	let selectedCellViews: joint.dia.CellView[] = $state([]);
 	let inspectedCellView: joint.dia.CellView | undefined = $state(undefined);
+
+	let stopObserver: (() => void) | undefined;
+	onDestroy((): void => stopObserver?.());
 
 	onMount((): void => {
 		paper.setElement(paperElement);
@@ -49,7 +53,32 @@
 			graph.fromJSON(JSON.parse(storedDiagramJSON));
 		}
 
+		const observer = new ResizeObserver((): void => {
+			paper.setDimensions(
+				paperElement.clientWidth,
+				paperElement.clientHeight,
+			);
+		});
+		observer.observe(paperElement);
+
 		isPaperReady = true;
+		stopObserver = (): void => observer.disconnect();
+	});
+
+	// The style column is a real flex column: keep the diagram visually still when it
+	// opens / closes by compensating the paper translation.
+	const styleColumnVisible = $derived(
+		selectedCellViews.length > 0 && !linkFactories[editorMode],
+	);
+	let previousColumnVisible = false;
+	$effect((): void => {
+		const visible = styleColumnVisible;
+		if (visible === previousColumnVisible) {
+			return;
+		}
+		previousColumnVisible = visible;
+		const { tx, ty } = paper.translate();
+		paper.translate(tx + (visible ? -STYLE_COLUMN_WIDTH : STYLE_COLUMN_WIDTH), ty);
 	});
 
 	// After undo / redo / cancel cells may have been removed or re-created (same id,
@@ -68,7 +97,8 @@
 	});
 	onDestroy(stopApplied);
 
-	// Opening an inspector opens one history command ("edit"), closed with the dialog.
+	// Opening an inspector opens one history command ("edit"): closed with commit() (save)
+	// or cancel() (revert). If the inspected cell vanishes the command is just committed.
 	let inspectorCommandOpen = false;
 	$effect((): void => {
 		if (inspectedCellView && !inspectorCommandOpen) {
@@ -80,30 +110,39 @@
 		}
 	});
 
+	function openInspector(view: joint.dia.CellView): void {
+		if (inspectedCellView && inspectedCellView !== view && inspectorCommandOpen) {
+			// switching cell: save the current session, start a new one
+			commit();
+			begin("edit");
+		}
+		inspectedCellView = view;
+		tick().then((): void => {
+			inspectorElement
+				?.querySelector<HTMLElement>("input, textarea, select")
+				?.focus();
+		});
+	}
+
+	function saveInspector(): void {
+		inspectedCellView = undefined;
+	}
+
+	function cancelInspector(): void {
+		if (!inspectedCellView) {
+			return;
+		}
+		inspectorCommandOpen = false;
+		cancel();
+		inspectedCellView = undefined;
+	}
+
 	// Expose the configured font to CSS (see app.css).
 	$effect((): void => {
 		document.documentElement.style.setProperty(
 			"--diagram-font",
 			`'${$diagramConfig.fontFamily}'`,
 		);
-	});
-
-	$effect((): void => {
-		if (!inspectedCellViewDialogElement) {
-			return;
-		}
-
-		if (inspectedCellView && !inspectedCellViewDialogElement.open) {
-			inspectedCellViewDialogElement.showModal();
-			// Autofocus the first field of whatever inspector gets rendered.
-			tick().then((): void => {
-				inspectedCellViewDialogElement
-					?.querySelector<HTMLElement>("input, textarea, select")
-					?.focus();
-			});
-		} else if (!inspectedCellView && inspectedCellViewDialogElement.open) {
-			inspectedCellViewDialogElement.close();
-		}
 	});
 
 	$effect((): void => {
@@ -117,7 +156,17 @@
 				.forEach((element) => element.hidePopover());
 			$settingsOpen = false;
 			$helpOpen = false;
-			inspectedCellView = undefined;
+			cancelInspector();
+		}
+
+		if (
+			event.key === "Enter" &&
+			(event.ctrlKey || event.metaKey) &&
+			inspectedCellView
+		) {
+			event.preventDefault();
+			saveInspector();
+			return;
 		}
 
 		if (event.ctrlKey || event.metaKey) {
@@ -162,10 +211,34 @@
 		"cell:contextmenu",
 		function (cellView: joint.dia.CellView, event: joint.dia.Event): void {
 			event.preventDefault();
-			inspectedCellView = cellView;
+			openInspector(cellView);
 			editorMode = EditorMode.Selection;
 		},
 	);
+
+	paper.on(
+		"cell:pointerdblclick",
+		function (cellView: joint.dia.CellView, event: joint.dia.Event): void {
+			event.preventDefault();
+			if (linkFactories[editorMode]) {
+				return;
+			}
+			openInspector(cellView);
+			editorMode = EditorMode.Selection;
+		},
+	);
+
+	// Clicking another cell or the blank paper saves the open inspector.
+	paper.on("cell:pointerdown", (cellView: joint.dia.CellView): void => {
+		if (inspectedCellView && inspectedCellView.model.id !== cellView.model.id) {
+			saveInspector();
+		}
+	});
+	paper.on("blank:pointerdown", (): void => {
+		if (inspectedCellView) {
+			saveInspector();
+		}
+	});
 
 	paper.on(
 		"blank:pointerdblclick",
@@ -187,8 +260,6 @@
 </script>
 
 <svelte:window
-	onresize={() =>
-		paper.setDimensions(window.innerWidth, paperElement.clientHeight)}
 	onkeydown={handleKeydown}
 	onpointermove={(event: MouseEvent) => {
 		localMousePoint = paper.clientToLocalPoint(
@@ -213,50 +284,55 @@
 		<Toolbar bind:editorMode />
 	{/if}
 
-	<div class="relative w-full flex-1 min-h-0">
-		{#if selectedCellViews.length > 0}
+	<div class="relative flex w-full flex-1 min-h-0">
+		{#if styleColumnVisible}
 			<div
-				class="absolute top-0 left-0 z-10 w-min h-full bg-white border-r border-gray-300"
+				class="h-full shrink-0 overflow-y-auto bg-white border-r border-gray-300"
+				style="width: {STYLE_COLUMN_WIDTH}px;"
 			>
 				<PropertyInspector cellViews={selectedCellViews} />
 			</div>
 		{/if}
 
-		<div class="relative w-full h-full">
+		<div class="relative h-full min-w-0 flex-1">
 			<div
 				id="paper"
 				class="w-full h-full"
 				bind:this={paperElement}
 			></div>
+
+			<!-- Overlay for registered panels (see registry.ts); panels opt in to pointer events. -->
+			<div class="absolute inset-0 z-10 pointer-events-none">
+				{#each panels as Panel}
+					<Panel {selectedCellViews} />
+				{/each}
+			</div>
 		</div>
 
-		<!-- Overlay for registered panels (see registry.ts); panels opt in to pointer events. -->
-		<div class="absolute inset-0 z-10 pointer-events-none">
-			{#each panels as Panel}
-				<Panel {selectedCellViews} />
-			{/each}
-		</div>
+		{#if inspectedCellView}
+			{@const model = inspectedCellView.model}
+			{@const Inspector = inspectors.find((i) => i.match(model))?.component}
+			<aside
+				bind:this={inspectorElement}
+				class="flex h-full w-[28rem] shrink-0 flex-col border-l border-gray-300 bg-white"
+				oncontextmenu={(event): void => event.preventDefault()}
+			>
+				<div class="flex-1 overflow-y-auto p-3">
+					{#key model.id}
+						{#if Inspector}
+							<Inspector {model} />
+						{/if}
+					{/key}
+				</div>
+				<div class="flex justify-end gap-2 border-t border-gray-300 p-2">
+					<button type="button" class="border border-black px-3 py-1 text-sm hover:bg-gray-100" onclick={cancelInspector}>
+						Cancel (Esc)
+					</button>
+					<button type="button" class="border border-black bg-sky-200 px-3 py-1 text-sm hover:bg-sky-300" onclick={saveInspector}>
+						Save (Ctrl+Enter)
+					</button>
+				</div>
+			</aside>
+		{/if}
 	</div>
 </div>
-
-<dialog
-	bind:this={inspectedCellViewDialogElement}
-	onclose={(): void => {
-		inspectedCellView = undefined;
-	}}
-	onclick={(event): void => {
-		if (event.target === inspectedCellViewDialogElement) {
-			inspectedCellView = undefined;
-		}
-	}}
-	oncontextmenu={(event): void => event.preventDefault()}
-	class="m-auto p-2"
->
-	{#if inspectedCellView}
-		{@const model = inspectedCellView.model}
-		{@const Inspector = inspectors.find((i) => i.match(model))?.component}
-		{#if Inspector}
-			<Inspector {model} />
-		{/if}
-	{/if}
-</dialog>

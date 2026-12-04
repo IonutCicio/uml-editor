@@ -13,7 +13,7 @@
 	let caretLine: number = $state(1);
 	let formatNote: string = $state("");
 
-	// Diagnostics of the text being edited (the model is only written when the dialog closes).
+	// Diagnostics of the text being edited (the model is written live).
 	const diagnostics = $derived(UMLClass.fromString(definition).diagnostics());
 	const lineCount = $derived(definition.split("\n").length);
 
@@ -64,16 +64,15 @@
 		}
 	}
 
-	onDestroy((): void => {
-		clearHighlight();
+	onDestroy(clearHighlight);
 
-		if (model.get("definition") === definition) {
-			return;
+	// Live preview: write the model on every input (coalesced into the open history command).
+	function writeModel(): void {
+		if (model.get("definition") !== definition) {
+			model.set("definition", definition);
+			model.update();
 		}
-
-		model.set("definition", definition);
-		model.update();
-	});
+	}
 
 	function syncScroll(): void {
 		if (gutter && textarea) {
@@ -103,11 +102,12 @@
 
 		formatNote = "";
 		definition = formatted;
+		writeModel();
 		queueMicrotask(updateCaret);
 	}
 </script>
 
-<div class="pointer-events-auto flex w-2xl flex-col gap-2">
+<div class="pointer-events-auto flex w-full flex-col gap-2">
 	<div class="flex h-96 border border-black">
 		<div
 			bind:this={gutter}
@@ -130,7 +130,10 @@
 			onkeyup={updateCaret}
 			onclick={updateCaret}
 			onfocus={updateCaret}
-			oninput={updateCaret}
+			oninput={() => {
+				writeModel();
+				updateCaret();
+			}}
 			placeholder="<<abstract>>
 Class
 
