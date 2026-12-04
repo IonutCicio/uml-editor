@@ -269,6 +269,8 @@ export function importJSON(): void {
 		const isProject = json && typeof json === "object" && json.graph && !json.cells;
 		const graphJSON = isProject ? json.graph : json;
 
+		// Import replaces the whole diagram: graph "reset" clears the undo/redo history
+		// (see history.ts) and saves the new diagram.
 		graph.fromJSON(graphJSON);
 
 		if (isProject) {

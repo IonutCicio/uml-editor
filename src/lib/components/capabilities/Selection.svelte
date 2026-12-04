@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { EditorMode, graph, paper, pauseGraphToJSON } from "$lib/utils";
+	import { EditorMode, graph, paper } from "$lib/utils";
+	import { begin, commit, transact } from "$lib/history";
+	import { linkFactories } from "$lib/registry";
 	import * as joint from "@joint/core";
 	import { ClassResizeTool } from "../JointJS/ClassResizeTool";
 	import { diagramConfig } from "$lib";
@@ -15,7 +17,7 @@
 	} = $props();
 
 	const selectionRectangle: joint.shapes.standard.Rectangle =
-		new joint.shapes.standard.Rectangle();
+		new joint.shapes.standard.Rectangle({ ephemeral: true });
 
 	selectionRectangle.attr({
 		body: {
@@ -39,7 +41,6 @@
 	};
 
 	$effect((): void => {
-		$pauseGraphToJSON = true;
 		if (
 			previousSelectedCellViews.length == 1 &&
 			selectedCellViews.length == 1 &&
@@ -101,7 +102,6 @@
 				);
 			}
 		}
-		$pauseGraphToJSON = false;
 	});
 
 	paper.on("blank:pointerclick", (event: joint.dia.Event): void => {
@@ -130,7 +130,6 @@
 				!!(manualSelectionMode || event.shiftKey || event.ctrlKey || event.metaKey);
 			rubberStart = { x, y };
 
-			$pauseGraphToJSON = true;
 			selectionRectangle.addTo(graph);
 			selectionRectangle.position(x, y);
 			selectionRectangle.size(0, 0);
@@ -189,39 +188,56 @@
 			: found;
 
 		selectionRectangle.remove();
-		$pauseGraphToJSON = false;
 	});
 
 	let selectionStartPosition: { x: number; y: number } = { x: 0, y: 0 };
 	let manualSelectionMode: boolean = false;
 
-	paper.on("cell:pointerdown", (cellView: joint.dia.CellView): void => {
-		if (editorMode === EditorMode.Generalization) {
-			return;
+	// A drag (single or multi move) is one history command: left button pointerdown -> pointerup.
+	let dragOpen: boolean = false;
+
+	function endDrag(): void {
+		if (dragOpen) {
+			dragOpen = false;
+			commit();
 		}
+	}
 
-		$pauseGraphToJSON = true;
-		selectionStartPosition = cellView.model.position();
-
-		if (manualSelectionMode) {
-			if (selectedCellViews.includes(cellView)) {
-				selectedCellViews = selectedCellViews.filter(
-					(selectedCellView) => selectedCellView !== cellView,
-				);
-			} else {
-				selectedCellViews = [cellView, ...selectedCellViews];
+	paper.on(
+		"cell:pointerdown",
+		(cellView: joint.dia.CellView, event: joint.dia.Event): void => {
+			// Generalization and the other linking modes use clicks to link, not to select.
+			if (editorMode in linkFactories) {
+				return;
 			}
-			return;
-		}
 
-		if (selectedCellViews.includes(cellView)) {
-			return;
-		}
-		selectedCellViews = [cellView];
-	});
+			// Right / middle button never start a drag (they do not fire pointerup).
+			if (event.button === 0 && !dragOpen) {
+				dragOpen = true;
+				begin("move");
+			}
+
+			selectionStartPosition = cellView.model.position();
+
+			if (manualSelectionMode) {
+				if (selectedCellViews.includes(cellView)) {
+					selectedCellViews = selectedCellViews.filter(
+						(selectedCellView) => selectedCellView !== cellView,
+					);
+				} else {
+					selectedCellViews = [cellView, ...selectedCellViews];
+				}
+				return;
+			}
+
+			if (selectedCellViews.includes(cellView)) {
+				return;
+			}
+			selectedCellViews = [cellView];
+		},
+	);
 
 	paper.on("cell:pointermove", function (cellView: joint.dia.CellView) {
-		$pauseGraphToJSON = true;
 		const cellPosition = cellView.model.position();
 		const dx = cellPosition.x - selectionStartPosition.x;
 		const dy = cellPosition.y - selectionStartPosition.y;
@@ -244,9 +260,13 @@
 	});
 
 	paper.on("cell:pointerup", function () {
-		$pauseGraphToJSON = false;
-		graph.trigger("change");
+		// Deferred to a microtask so that handlers running on the same pointerup
+		// (alignment / overlap resolution) land in the same command.
+		queueMicrotask(endDrag);
 	});
+
+	// Safety nets: a command must never stay open (e.g. pointerup lost outside the paper).
+	paper.on("cell:contextmenu", () => setTimeout(endDrag, 0));
 </script>
 
 <svelte:window
@@ -268,17 +288,19 @@
 		}
 
 		if (event.key == "Backspace" || event.key == "Delete") {
-			$pauseGraphToJSON = true;
-			for (const cellView of selectedCellViews) {
-				cellView.model.remove();
-			}
+			const toRemove = selectedCellViews.map((cellView) => cellView.model);
+			transact("delete", () => {
+				for (const model of toRemove) {
+					model.remove();
+				}
+			});
 			selectedCellViews = [];
-			$pauseGraphToJSON = false;
-			graph.trigger("change");
 
 			return;
 		}
 	}}
+	onpointerup={() => setTimeout(endDrag, 0)}
+	onblur={endDrag}
 	onkeyup={function (_event: KeyboardEvent): void {
 		manualSelectionMode = false;
 	}}

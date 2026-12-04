@@ -3,7 +3,8 @@
 	import { onMount } from "svelte";
 	import { get } from "svelte/store";
 	import { diagramConfig } from "$lib";
-	import { graph, paper, pauseGraphToJSON } from "$lib/utils";
+	import { graph, paper } from "$lib/utils";
+	import { transact } from "$lib/history";
 
 	const { selectedCellViews }: { selectedCellViews: joint.dia.CellView[] } = $props();
 
@@ -151,21 +152,9 @@
 			return;
 		}
 
-		// If the selection handler already paused saving (drag in progress) it will record
-		// the single history step itself; otherwise record one here.
-		const alreadyPaused = get(pauseGraphToJSON);
-		const before = model.position();
-		if (!alreadyPaused) {
-			pauseGraphToJSON.set(true);
-		}
-		resolveOverlap(model);
-		if (!alreadyPaused) {
-			pauseGraphToJSON.set(false);
-			const after = model.position();
-			if (after.x !== before.x || after.y !== before.y) {
-				graph.trigger("change");
-			}
-		}
+		// Nested in the drag command opened by Selection (same undo step); if there is
+		// none, it is a command of its own (and a no-op when nothing moves).
+		transact("align", () => resolveOverlap(model));
 	}
 
 	onMount(() => {
