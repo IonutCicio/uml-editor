@@ -24,3 +24,5 @@ vite.config.ts.timestamp-*
 
 docs/.$docs.drawio.bkp
 .claude/worktrees/
+
+docs/report/img/*

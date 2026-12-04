@@ -1,0 +1,831 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[italian]{babel}
+\usepackage{lmodern}
+\usepackage{inconsolata}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------- colori
+\definecolor{sevblock}{HTML}{C62828}
+\definecolor{sevhigh}{HTML}{EF6C00}
+\definecolor{sevmed}{HTML}{F9A825}
+\definecolor{sevlow}{HTML}{757575}
+\definecolor{okgreen}{HTML}{2E7D32}
+\definecolor{codebg}{HTML}{F5F5F5}
+\definecolor{accent}{HTML}{1565C0}
+
+\newcommand{\sev}[2]{\tcbox[on line,colback=#1,colframe=#1,coltext=white,
+	boxsep=0pt,left=3pt,right=3pt,top=1pt,bottom=1pt,arc=2pt]{\footnotesize\bfseries #2}}
+\newcommand{\bloccante}{\sev{sevblock}{BLOCCANTE}}
+\newcommand{\alta}{\sev{sevhigh}{ALTA}}
+\newcommand{\media}{\sev{sevmed}{MEDIA}}
+\newcommand{\bassa}{\sev{sevlow}{BASSA}}
+
+\newcommand{\file}[1]{\texttt{\small #1}}
+
+% Scheda di un problema: riproduzione / causa / proposta
+\newtcolorbox{causa}{colback=white,colframe=accent!60,title=Causa,fonttitle=\bfseries\small,
+	boxrule=0.6pt,arc=2pt,left=4pt,right=4pt,top=2pt,bottom=2pt}
+\newtcolorbox{proposta}{colback=okgreen!4,colframe=okgreen!70,title=Proposta,fonttitle=\bfseries\small,
+	boxrule=0.6pt,arc=2pt,left=4pt,right=4pt,top=2pt,bottom=2pt}
+
+% Screenshot con didascalia e descrizione dedicata
+% \shot{file}{didascalia}{descrizione}
+\newcommand{\shot}[3]{%
+	\par\noindent
+	\begin{minipage}{\linewidth}
+		\centering
+		\includegraphics[width=0.92\linewidth]{img/#1}
+		\captionof{figure}{#2}
+		\label{fig:#1}
+		\vspace{0.2em}
+		\begin{tcolorbox}[colback=codebg,colframe=codebg,arc=1pt,left=6pt,right=6pt,top=3pt,bottom=3pt]
+			\raggedright\small\textbf{Cosa mostra l'immagine.} #3
+		\end{tcolorbox}
+	\end{minipage}
+	\par\bigskip
+}
+
+\lstset{
+	basicstyle=\ttfamily\small,
+	backgroundcolor=\color{codebg},
+	frame=none,
+	breaklines=true,
+	columns=fullflexible,
+	keepspaces=true,
+	xleftmargin=4pt,
+	xrightmargin=4pt,
+	aboveskip=6pt,
+	belowskip=6pt,
+	literate={←}{{$\leftarrow$}}1 {→}{{$\rightarrow$}}1
+}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small QA report --- UML editor}
+\fancyhead[R]{\small branch \texttt{complete-todo}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+
+% =================================================================
+\begin{document}
+
+\begin{titlepage}
+	\centering
+	\vspace*{3cm}
+	{\Huge\bfseries QA report\par}
+	\vspace{0.6cm}
+	{\LARGE UML editor\par}
+	\vspace{1.5cm}
+	{\large Test esplorativo di tutte le feature del branch \texttt{complete-todo}\par}
+	\vspace{2.5cm}
+	\begin{tabular}{rl}
+		\textbf{Data}        & 4 dicembre 2026 \\
+		\textbf{Commit}      & \texttt{b6e2c10} \\
+		\textbf{Server}      & \texttt{vite dev} (sorgenti non minificati) \\
+		\textbf{Browser}     & Chromium headless, viewport $1400\times900$ \\
+		\textbf{Automazione} & Playwright, guidato a mano scenario per scenario \\
+		\textbf{Screenshot}  & 31 (tutti descritti singolarmente) \\
+	\end{tabular}
+	\vfill
+	{\small Claude in Chrome non era disponibile nella sessione:
+	il test è stato fatto in Chromium headless, con screenshot, console e
+	lettura dello stato interno dell'applicazione.\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =================================================================
+\section{Metodo}
+
+L'applicazione è stata usata come la userebbe una persona: click,
+doppio click, click destro, trascinamenti, rotella, scorciatoie da tastiera,
+menu e dialog. Per capire le cause dei problemi ho letto lo stato interno
+importando dal browser i moduli serviti da \texttt{vite dev}, che sono le
+stesse istanze usate dall'app: \file{graph}, \file{paper},
+\file{pauseGraphToJSON}, \file{localStorage}. Ho raccolto anche ogni messaggio
+di console (\texttt{error}, \texttt{warning}) e ogni eccezione non gestita.
+
+Scenari coperti:
+\begin{enumerate}
+	\item primo avvio, Help, toolbar e hint;
+	\item creazione e modifica di classi, inspector, Format, diagnostica;
+	\item history: undo e redo dopo ogni tipo di azione, persistenza dopo il reload;
+	\item associazioni, ruoli, aggregazione e composizione, association class, self-association;
+	\item generalizzazioni con punta condivisa;
+	\item actor, use case, object, link, instanceOf, note, package e annidamento;
+	\item selezione rettangolare, Shift additivo, spostamento multiplo, Delete, Esc;
+	\item guide di allineamento, risoluzione delle sovrapposizioni, zoom e pan;
+	\item pannello Style: colori, colore del testo, spessore e stile del tratto, contrasto, selezione mista;
+	\item titolo, menu, export SVG, PNG e JSON (anche della sola selezione), import di JSON legacy, Settings, copia e incolla;
+	\item pannello Warnings.
+\end{enumerate}
+
+Scala di gravità:
+\begin{itemize}
+	\item \bloccante{} perdita di dati, oppure una feature che non funziona affatto;
+	\item \alta{} comportamento sbagliato o fuorviante;
+	\item \media{} usabilità o consistenza;
+	\item \bassa{} dettaglio estetico.
+\end{itemize}
+
+Durante tutta la sessione non c'è stata nessuna eccezione JavaScript
+(\texttt{pageerror}). L'unico messaggio ricorrente in console è un warning
+di JointJS, analizzato nella sezione~\ref{sec:console}.
+
+% =================================================================
+\section{Riepilogo}
+
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}r l p{3.1cm} p{8.4cm}@{}}
+	\toprule
+	\textbf{\#} & \textbf{Gravità} & \textbf{Area} & \textbf{Problema} \\
+	\midrule
+	\endhead
+	1  & \bloccante & Persistenza       & Le modifiche fatte dagli inspector non vengono salvate e si perdono al reload \\
+	2  & \bloccante & Associazioni      & Le modalità AsCl, Aggr e Comp non fanno nulla: le registrazioni sono dentro un commento \\
+	3  & \bloccante & History           & Undo e redo rigenerano gli ID: la selezione resta orfana e stile e Delete non hanno effetto \\
+	4  & \bloccante & Stile             & Il colore del testo colora anche il rettangolo del nome, che diventa invisibile \\
+	5  & \alta      & History           & Granularità sbagliata: undo a vuoto, step duplicati, modifiche mancanti \\
+	6  & \alta      & Layout            & Il pannello Style copre il canvas, anche nelle modalità di linking \\
+	7  & \alta      & Settings          & Dialog tagliato a sinistra; senza Apply le modifiche vanno perse \\
+	8  & \alta      & Export            & SVG e PNG perdono il font (escono in serif) \\
+	9  & \alta      & Etichette         & Nome, \guillemotleft instanceOf\guillemotright{} e molteplicità si sovrappongono a linee e bordi \\
+	10 & \alta      & Validazione       & Molteplicità invalide nei ruoli non segnalate sul diagramma né nei Warnings \\
+	11 & \media     & Linking           & In modalità di linking il click seleziona l'elemento e mostra la X di eliminazione \\
+	12 & \media     & Creazione         & Una classe nuova è vuota: subito un errore e un falso avviso di contrasto \\
+	13 & \media     & Toolbar           & Undo e Redo disabilitati diventano invisibili \\
+	14 & \media     & Hint              & 9 modalità su 15 mostrano un hint segnaposto \\
+	15 & \media     & Warnings          & Lista poco leggibile, messaggi duplicati, nessun contesto \\
+	16 & \media     & Stile             & Selezione mista: valori incoerenti \\
+	17 & \media     & Use case          & I link si agganciano al bounding box dell'ellisse \\
+	18 & \media     & Package           & Nessuna risoluzione delle sovrapposizioni, nessun auto-resize \\
+	19 & \media     & Inspector         & Il doppio click non apre nulla, Esc salva, nessuna anteprima live \\
+	20 & \media     & Toolbar           & Abbreviazioni criptiche (AsCl, Gener, InstOf) \\
+	21 & \bassa     & Zoom              & La rotella zooma senza Ctrl, contrariamente a quanto dice l'Help \\
+	22 & \bassa     & Console           & Warning JointJS a ogni associazione creata \\
+	23 & \bassa     & Dettagli          & Voce duplicata nell'Help, focus ring persistente \\
+	\bottomrule
+\end{longtable}
+
+\subsection*{Cosa funziona bene}
+\begin{itemize}
+	\item Selezione rettangolare in tutte le direzioni, Shift additivo, spostamento multiplo coerente.
+	\item Guide di allineamento durante il drag; una classe rilasciata sopra un'altra viene spostata.
+	\item Generalizzazioni multiple verso la stessa superclasse con un'unica punta condivisa.
+	\item Annidamento dei package: la classe trascinata dentro diventa figlia e si muove con il package.
+	\item Eliminare un'associazione rimuove anche la linea dell'association class, e l'undo la ripristina.
+	\item Titolo del diagramma usato nel titolo della scheda e nei nomi dei file esportati.
+	\item Export SVG, PNG e JSON, anche della sola selezione; JSON nel formato \texttt{\{title, config, graph\}}.
+	\item Copia e incolla tramite la clipboard di sistema, alla posizione del mouse, annullabile con un solo undo.
+	\item Import di JSON legacy, con migrazione di \texttt{sourceMultiplicity}/\texttt{targetMultiplicity} nei ruoli.
+	\item Help mostrato al primo avvio; Esc chiude menu e dialog; gli hint si possono nascondere.
+\end{itemize}
+
+% =================================================================
+\section{Problemi bloccanti}
+
+% -----------------------------------------------------------------
+\subsection{\bloccante{} Le modifiche fatte dagli inspector non vengono salvate}
+\label{sec:persist}
+
+\textbf{Riproduzione.}
+\begin{enumerate}
+	\item Doppio click sul paper per creare una classe.
+	\item Click destro sulla classe per aprire l'inspector, scrivere una definizione e premere Esc.
+	\item Ricaricare la pagina: la definizione è sparita.
+\end{enumerate}
+
+\shot{05-edit-before-reload.png}
+{Classe modificata dall'inspector, prima del reload.}
+{La classe \textit{Person} con gli attributi \texttt{name: String} e
+\texttt{age: Integer}, scritti nell'inspector e confermati con Esc. A video
+la modifica c'è, quindi l'utente la crede salvata. Nella toolbar si vede solo
+l'icona Undo: la history contiene la creazione, ma non la modifica.}
+
+\shot{06-edit-lost-after-reload.png}
+{La stessa classe dopo il reload: la definizione è persa.}
+{Dopo il reload la classe è tornata vuota (rettangolo senza nome), il pannello
+Warnings segnala 1 errore (nome mancante) e i bottoni Undo e Redo sono spariti
+del tutto. In \file{localStorage} la definizione non era mai arrivata.}
+
+\begin{causa}
+Il click destro emette \texttt{cell:pointerdown}, e
+\file{Selection.svelte:198} imposta \texttt{pauseGraphToJSON = true}.
+JointJS non emette \texttt{cell:pointerup} per il tasto destro, perché il
+click diventa \texttt{cell:contextmenu}, quindi la pausa non viene mai tolta.
+Da quel momento né il salvataggio in \file{localStorage} né la history
+registrano più nulla, finché l'utente non fa un click sinistro su una cella.
+Valori misurati:
+\begin{lstlisting}
+after create        paused: false
+after left click    paused: false
+after right click   paused: true    <- resta true
+after esc           paused: true
+\end{lstlisting}
+Il problema riguarda \emph{tutti} gli inspector: classe, associazione, nota,
+oggetto, package, use case.
+\end{causa}
+
+\begin{proposta}
+Subito: togliere la pausa anche su \texttt{cell:contextmenu}, oppure mettere
+la pausa solo se \texttt{event.button === 0}. In prospettiva: eliminare il
+flag globale \texttt{pauseGraphToJSON}, condiviso da cinque componenti, e
+usare \texttt{graph.startBatch}/\texttt{stopBatch} per delimitare le azioni.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\bloccante{} Le modalità AsCl, Aggr e Comp non fanno nulla}
+\label{sec:registry}
+
+\textbf{Riproduzione.} Creare un'associazione, premere \texttt{6} (AsCl) e
+cliccare sull'associazione. Non parte nessun link. Lo stesso con \texttt{7}
+e \texttt{8}: non viene creato nessun link.
+
+\shot{21-asscl-preview.png}
+{Modalità AsCl attiva: il click sull'associazione la seleziona invece di iniziare un link.}
+{La toolbar mostra \textbf{AsCl} attivo, ma l'hint dice soltanto
+``Association class (6) (6) mode.''. Il click sull'associazione
+Person--Company l'ha \emph{selezionata}: compaiono le due frecce di
+riconnessione alle estremità, la X rossa di eliminazione e il bordo
+tratteggiato. Non c'è nessuna anteprima di link. Il pannello Style a sinistra
+mostra gli stili della linea.}
+
+\begin{causa}
+In \file{src/lib/registry.ts} il blocco
+\texttt{//~-{}-{}- Feature B: associations -{}-{}-} è finito \emph{dentro} il
+commento JSDoc d'intestazione (righe 9--25). Le tre voci
+\texttt{linkFactories[Aggregation|Composition|AssociationClass]} quindi non
+esistono a runtime. L'errore era già nel commit dell'agente B
+(\texttt{f9400d7}), non nel merge. Né \texttt{svelte-check} né il build
+possono accorgersene, perché è testo dentro un commento.
+\end{causa}
+
+Per verificare il resto della catena ho registrato al volo le tre factory
+dal browser.
+
+\shot{24-asscl-patched-result.png}
+{Con le factory registrate a mano l'association class funziona.}
+{La classe \textit{Job} è collegata al punto medio dell'associazione
+Person--Company da una linea tratteggiata, come prevede UML. Il percorso
+manhattan fa però un piccolo gradino invece di scendere dritto. Eliminando
+l'associazione la linea tratteggiata viene rimossa, e un undo ripristina
+entrambe.}
+
+\shot{25-aggregation.png}
+{Aggregazione creata con la factory registrata a mano.}
+{L'aggregazione parte dal lato inferiore di Person e arriva al lato inferiore
+di Company. Il diamante bianco all'estremità di Person è minuscolo e appare
+come una ``Y'' quasi illeggibile. L'etichetta ``0..*'' di Person è disegnata
+\emph{sopra} il bordo della classe e quella di Company sotto lo spigolo. In
+alto si vede anche l'association class della figura precedente.}
+
+\begin{proposta}
+Spostare il blocco fuori dal commento. Aggiungere un controllo all'avvio, per
+esempio \texttt{console.assert} su ogni \texttt{toolGroups[*].mode} che deve
+avere una factory, per scoprire subito errori simili.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\bloccante{} Undo e redo rigenerano gli ID: la selezione resta orfana}
+\label{sec:ids}
+
+\textbf{Riproduzione.}
+\begin{enumerate}
+	\item Selezionare una classe e cambiare il fill (rosso).
+	\item Premere Ctrl+Z.
+	\item Con il pannello Style ancora aperto, cambiare colore o premere Delete: non succede nulla.
+\end{enumerate}
+
+\begin{lstlisting}
+after red:                       [["A", "#DC2626"]]
+after undo:                      [["b8bb923c-...", "hsl(0, 0%, 100%)"]]  <- id "A" sparito
+after green w/ stale selection:  invariato
+after Delete w/ stale selection: invariato
+\end{lstlisting}
+
+\shot{79-after-undo-selection-stale.png}
+{Dopo l'undo il pannello Style mostra ancora la selezione precedente.}
+{La classe sul canvas è tornata bianca, ma il pannello Style dice ancora
+\textbf{Fill rosso} e mostra un avviso ``Low contrast (4.3:1)'' che si
+riferisce a quello stato. Gli handle blu di selezione sono ancora visibili. I
+bottoni Undo e Redo sono entrambi presenti. Qualsiasi click nel pannello, o
+Delete, agisce su una view che non esiste più e non dà alcun avviso.}
+
+\begin{causa}
+\file{History.svelte} salva gli snapshot con \texttt{graph.cloneCells(...)},
+che \textbf{assegna ID nuovi}, e li ripristina con \texttt{resetCells}. Ogni
+undo o redo sostituisce quindi tutte le celle con copie dagli ID diversi.
+Questo rompe la selezione, l'inspector aperto e l'highlight dei warning, e
+rende diversi i JSON salvati prima e dopo.
+\end{causa}
+
+\begin{proposta}
+Snapshot basati su \texttt{toJSON()}, ripristinati \emph{mantenendo gli ID}.
+Dopo undo e redo, svuotare o rimappare per ID \texttt{selectedCellViews}.
+Meglio ancora: una history a comandi (differenze per cella) agganciata ai
+batch. Vedi la sezione~\ref{sec:history}.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\bloccante{} Il colore del testo nasconde il nome della classe}
+\label{sec:textcolor}
+
+\shot{50-textcolor-picker.png}
+{Picker del Text color aperto su una classe selezionata.}
+{La palette ha 10 righe di 6 tonalità, e sotto c'è il campo ``Custom''. La
+classe \textit{Person} è selezionata (bordo tratteggiato, handle, X rossa). La
+palette espansa allunga il pannello, che si allarga fino a circa 200\,px. Il
+pannello rimane sovrapposto al canvas.}
+
+\shot{52-textcolor-after-edit.png}
+{Dopo aver scelto il colore e modificato la definizione, il nome è sparito.}
+{Gli attributi sono marroni come previsto, ma il rettangolo del nome è
+\emph{riempito} dello stesso marrone: il testo ``Person'' è marrone su
+marrone, quindi invisibile. L'aggiunta di \texttt{email: String} ha
+ridisegnato la classe, che mantiene il colore.}
+
+\shot{53-dark-fill-contrast.png}
+{Fill scuro sulla stessa classe: compare l'avviso di contrasto.}
+{Il corpo è quasi nero, il rettangolo del nome resta marrone e il testo degli
+attributi è marrone su nero. Il pannello segnala ``Low contrast (1.0:1)'': il
+controllo funziona, ma qui il valore 1.0 dipende dal bug
+(testo e rettangolo del nome hanno lo stesso colore).}
+
+\begin{causa}
+\file{PropertyInspector.svelte} applica il colore a ogni selettore che
+corrisponde a \texttt{/\^{}(name|label|text|attribute-|operation-)/}.
+\texttt{nameRect} inizia con \texttt{name}, quindi anche lo sfondo del nome
+prende il colore del testo.
+\end{causa}
+
+\begin{proposta}
+Usare un match esatto (\texttt{\^{}name\$}), oppure affidarsi solo a
+\texttt{model.set('textColor')}, che \texttt{JointJSClass.update()} legge già.
+\end{proposta}
+
+% =================================================================
+\section{Problemi ad alta priorità}
+
+% -----------------------------------------------------------------
+\subsection{\alta{} History: granularità sbagliata}
+\label{sec:history}
+
+Sequenza: crea classe $\rightarrow$ modifica la definizione $\rightarrow$
+sposta $\rightarrow$ cambia il fill. Poi Ctrl+Z ripetuto, registrando lo
+stato dopo ogni pressione:
+\begin{lstlisting}
+undo 1..4 -> nessun cambiamento visibile (posizione 496,304, definizione completa)
+undo 5    -> classe vuota in 304,192   <- la modifica della definizione non e' mai stata uno step
+undo 6    -> diagramma vuoto
+\end{lstlisting}
+
+\begin{itemize}
+	\item \textbf{Step a vuoto:} metà degli undo non cambia nulla di visibile. Ogni \texttt{change:*} di JointJS (resize, attrs, markup riscritti da \texttt{update()}) genera uno snapshot.
+	\item \textbf{Spostamento multiplo:} di quattro classi richiede due undo.
+	\item \textbf{Modifiche mancanti:} quelle fatte con il salvataggio in pausa (sezione~\ref{sec:persist}) non vengono registrate.
+	\item \textbf{Limite basso:} 20 snapshot completi; con gli step a vuoto restano poche azioni reali.
+\end{itemize}
+
+\begin{proposta}
+\begin{enumerate}[nosep]
+	\item Snapshot solo a fine azione: \texttt{batch:stop}, più un commit esplicito alla fine di drag, inspector, stile, incolla, eliminazione e linking.
+	\item Ogni azione utente racchiusa in \texttt{startBatch}/\texttt{stopBatch}.
+	\item Scartare gli snapshot identici all'ultimo.
+	\item Mantenere gli ID (sezione~\ref{sec:ids}).
+\end{enumerate}
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\alta{} Il pannello Style copre il canvas}
+\label{sec:panel}
+
+Il pannello Style è una sovrapposizione larga circa 180\,px sul bordo
+sinistro del canvas: tutto ciò che sta sotto non è cliccabile.
+
+\shot{37-note-rightclick.png}
+{Una nota creata vicino al bordo sinistro finisce sotto il pannello.}
+{La nota, creata con doppio click a (96,96), è selezionata e quasi
+interamente coperta dal pannello: si vedono solo l'angolo piegato e
+l'handle di resize. I punti blu di riferimento (Alignment) sono disegnati
+\emph{sopra} il pannello. Il click destro sulla nota colpisce il pannello
+(un \texttt{div} con ``Style'') e l'inspector non si apre.}
+
+\shot{12-assoc-preview-to-target.png}
+{Creazione di un'associazione: il pannello resta aperto e la sorgente è selezionata.}
+{L'hint dice ``Click a class to start, click another class to finish. Esc
+cancels.'' e l'anteprima della linea parte da Person verso Company. Person,
+cliccata come sorgente, è però anche \emph{selezionata}: bordo tratteggiato,
+X rossa, handle di resize. Il pannello Style ne mostra gli stili e occupa
+spazio durante un'operazione che non lo richiede.}
+
+\shot{14-assoc-inspector.png}
+{Inspector dell'associazione aperto; il pannello Style mostra però lo stile di una classe.}
+{Il dialog ``Association'' contiene: Name, Kind (select), e per ogni
+estremità Role name, Multiplicity e Identifiers. Il pannello a sinistra
+mostra invece ``Fill'' e ``Name fill'', cioè le proprietà di una
+\emph{classe}: la selezione non è passata all'associazione ispezionata. A
+destra si vede l'etichetta ``0.'' della molteplicità, coperta dal dialog.}
+
+\begin{proposta}
+Trasformare il pannello in una colonna vera, con il canvas che si restringe,
+oppure in un popover vicino alla selezione. Nasconderlo nelle modalità di
+linking e sincronizzare la selezione con l'elemento ispezionato.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\alta{} Settings: dialog tagliato e modifiche perse}
+
+\shot{65-settings.png}
+{Dialog Settings aperto: le etichette sono tagliate a sinistra.}
+{Le etichette sono troncate (``ily'' per \textit{Font family}, ``e'' per
+\textit{Font size} e \textit{Grid size}, ``style'', ``l'', ``or'',
+``idth''): il contenuto del dialog esce dal suo bordo sinistro. I campi
+funzionano (font, 13, 16, colori in \texttt{hsl()} con anteprima, spessore 2)
+e in fondo ci sono Import, Export, Reset to defaults, Apply e Close. Sullo
+sfondo, la vista è stata spostata dal click su un warning (sezione~\ref{sec:warnings}).}
+
+Cambiando \textit{Grid size} a 24 e chiudendo con Esc o Close, la modifica
+viene \textbf{scartata} senza avviso (\texttt{paper.options.gridSize} resta
+16): bisogna premere Apply.
+
+\begin{proposta}
+Correggere il layout del form (la colonna delle etichette va in overflow).
+Applicare le modifiche subito (live), oppure segnalare quelle non applicate e
+chiedere conferma alla chiusura.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\alta{} SVG e PNG esportati perdono il font}
+
+\shot{png-export.png}
+{PNG esportato con Ctrl+Shift+E.}
+{Il PNG contiene le tre classi del diagramma di test (Person con
+\texttt{name: String}, Company, una seconda Person), ma il testo è in
+\textbf{serif (Times)} invece di Cascadia Code. Proporzioni e pesi sono
+diversi da quelli a schermo e i bordi sembrano più spessi per il
+ridimensionamento $2\times$. Il nome del file deriva correttamente dal titolo
+(\texttt{mio-diagramma-test-1.png}).}
+
+\begin{causa}
+Il font arriva da CSS (\file{app.css}, \texttt{--diagram-font}) e non dagli
+attributi SVG. L'SVG esportato non contiene \texttt{font-family}, e il CSS
+della pagina non viene incluso nell'export.
+\end{causa}
+
+\begin{proposta}
+Inserire nell'SVG clonato un \texttt{<style>} con \texttt{font-family} e i
+\texttt{@font-face} (per il PNG, con il font incorporato in base64). In
+alternativa, impostare \texttt{font-family} come attributo sui \texttt{text}
+di JointJS.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\alta{} Etichette dei link sovrapposte a linee e bordi}
+
+\shot{16-assoc-labels.png}
+{Associazione con nome, ruoli e composizione.}
+{L'associazione \textit{works\_for} va da Person a Company, con il diamante
+nero della composizione su Person. Il nome in corsivo è disegnato \emph{sulla}
+linea e sembra barrato. Le etichette dei ruoli (``employee / 1..*'',
+``employer / 1..x'') sono ammassate sopra la linea e quasi si toccano con il
+nome. Il valore invalido ``1..x'' non ha nessuna evidenziazione e il badge
+dei Warnings non compare.}
+
+\shot{34-object-instanceof.png}
+{Oggetto con il link instanceOf verso la classe.}
+{L'oggetto \textbf{\underline{mario: Person}} ha gli slot
+\texttt{name = "Mario"} e \texttt{age = 42}, ed è collegato a
+\textit{Person} da una freccia tratteggiata con punta aperta. L'etichetta
+\guillemotleft instanceOf\guillemotright{} è disegnata \emph{sopra} il
+tratteggio, senza sfondo, ed è difficile da leggere. In alto restano
+Actor e Use case della sezione~\ref{sec:usecase}.}
+
+\shot{78-self-assoc-result.png}
+{Due self-association sulla stessa classe.}
+{Le linee escono dal lato destro e dal lato inferiore di Person e girano
+attorno all'angolo in basso a destra. Le tre molteplicità ``0..*'' sono
+schiacciate contro il bordo della classe e una si sovrappone alla linea
+verticale. Il badge dei Warnings segnala correttamente 2 errori (ruoli senza
+nome nella self-association).}
+
+\begin{proposta}
+Etichetta del nome spostata con un \texttt{offset} perpendicolare, o con uno
+sfondo bianco. Ruoli posizionati in base alla direzione di uscita, con una
+distanza minima dal bordo. Diamante più grande e con un \texttt{stroke}
+esplicito.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\alta{} Molteplicità invalide nei ruoli non segnalate}
+
+\shot{15-assoc-inspector-filled.png}
+{Inspector dell'associazione compilato con una molteplicità invalida.}
+{L'inspector contiene: nome \textit{works\_for}, Kind ``Composition
+(composite)'', ruolo Person ``employee'' con \texttt{1..*}, ruolo Company
+``employer'' con \texttt{1..x}. Sotto il campo compare correttamente il
+messaggio rosso \textit{Invalid multiplicity "1..x" (expected n, n..m, n..*
+or *)}. Il valore viene però salvato comunque, e nel diagramma
+(figura~\ref{fig:16-assoc-labels.png}) e nel pannello Warnings non c'è
+traccia dell'errore.}
+
+\begin{proposta}
+In \file{validation.ts} passare \texttt{sourceRole.multiplicity} e
+\texttt{targetRole.multiplicity} a \texttt{Multiplicity.fromString} e
+riportarne i diagnostici. Sottolineare l'etichetta come si fa per le classi.
+\end{proposta}
+
+% =================================================================
+\section{Problemi di media priorità}
+
+% -----------------------------------------------------------------
+\subsection{\media{} In modalità di linking il click seleziona l'elemento}
+
+\shot{13-assoc-created.png}
+{Associazione appena creata: la classe di arrivo è selezionata.}
+{L'associazione Person--Company è stata creata, con ``0..*'' a entrambe le
+estremità. La destinazione \textit{Company} è rimasta selezionata, con la X
+rossa di eliminazione proprio sul punto in cui l'utente sta lavorando: un
+click impreciso in modalità di linking rischia di eliminare la classe.
+L'etichetta ``0..*'' di Company tocca la cornice tratteggiata della
+selezione.}
+
+\begin{proposta}
+In \file{Selection.svelte} ignorare \texttt{cell:pointerdown} quando
+l'\texttt{editorMode} corrente ha una \texttt{linkFactory}. Oggi viene esclusa
+solo la Generalization.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Una classe nuova è vuota}
+
+\shot{03-class-created.png}
+{Classe appena creata con doppio click.}
+{Il rettangolo è 64$\times$64 e non ha nome; è selezionato, con la X rossa
+in alto a sinistra. Il pannello Warnings segnala subito \textbf{1 errore}
+(``A value is required''). Il pannello Style dice ``Text color'' \textbf{rosso}
+e ``Low contrast (3.6:1)'': il colore del testo viene letto dal rosso dello
+stile d'errore, quindi l'avviso è falso. Nella toolbar c'è solo l'icona Undo
+(Redo è invisibile perché disabilitato).}
+
+\begin{proposta}
+Nome di default progressivo (\textit{Class1}, \textit{Class2}, \dots).
+Leggere il colore del testo dal modello (\texttt{textColor} o
+\texttt{defaultStyle}), non dagli attributi dei \texttt{tspan}.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Undo e Redo invisibili quando disabilitati}
+
+\shot{02-after-esc-help.png}
+{Interfaccia vuota dopo aver chiuso l'Help.}
+{Toolbar completa: titolo, menu, Panning e Selection, le 13 modalità testuali,
+zoom 100, il bottone di reset della vista, Help, toggle degli hint e GitHub.
+Tra il reset della vista e l'Help c'è uno \textbf{spazio vuoto}: sono i
+bottoni Undo e Redo, resi invisibili da \texttt{disabled:opacity-0}. La riga
+degli hint descrive la modalità Selection.}
+
+\shot{44-alignment-guides-drag.png}
+{Trascinamento con le guide di allineamento (dopo un undo).}
+{\textit{Alpha} viene trascinata verso \textit{Beta}: le linee rosa
+tratteggiate mostrano l'allineamento dei bordi superiore e inferiore e della
+linea mediana. Le guide funzionano bene. Nella toolbar però ora si vede
+\emph{solo} l'icona Redo, nella posizione dove prima c'era Undo: l'icona
+``salta'' e l'utente non capisce quale azione è disponibile.}
+
+\begin{proposta}
+Usare \texttt{disabled:opacity-30} con \texttt{cursor-not-allowed}, così i
+bottoni restano visibili e fermi.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Hint segnaposto}
+
+Testo dell'hint per ogni modalità:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+	\toprule
+	\textbf{Modalità} & \textbf{Hint} \\
+	\midrule
+	Panning, Selection, Class, Assoc, Gener, Note & testo utile e specifico \\
+	AsCl, Aggr, Comp, Object, Link, InstOf, Actor, UseCase, Package &
+	\texttt{"<Label> (k) (k) mode."}: la scorciatoia è ripetuta e manca ogni istruzione \\
+	\bottomrule
+\end{tabularx}
+\end{center}
+Un esempio si vede nella figura~\ref{fig:21-asscl-preview.png}.
+
+\begin{proposta}
+Scrivere le istruzioni nei campi \texttt{hint} delle \texttt{toolGroups}, per
+esempio Aggr: ``Click the whole class, then the part class''. Mostrare la
+scorciatoia una volta sola.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Pannello Warnings poco leggibile}
+\label{sec:warnings}
+
+\shot{63-warnings-expanded.png}
+{Pannello Warnings aperto con due classi dal nome duplicato.}
+{In basso a destra la lista contiene due righe \emph{identiche},
+``Duplicate class name "Person"'', che non dicono a quale delle due classi si
+riferiscono. L'icona è centrata \emph{sopra} il testo invece che accanto. Il
+badge mostra anche ``0'' warning. Al centro, i punti blu sono i punti di
+riferimento di una classe incollata subito prima. Il click su una voce centra
+la vista sulla classe: funziona.}
+
+\begin{proposta}
+Item in riga (icona a sinistra, testo allineato a sinistra), con il contesto
+(``Person --- line 4: \dots''). Nascondere i contatori a zero.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Selezione mista: valori incoerenti}
+
+\shot{56-mixed-selection-panel.png}
+{Due classi e un'associazione selezionate insieme.}
+{Il pannello mostra correttamente ``Style (3 selected)'' e ``(mixed)'' per
+Fill, Name fill, Stroke e Text color. Però:
+\begin{itemize}[nosep]
+	\item \textit{Stroke style} evidenzia \textbf{Solid}, mentre l'associazione è tratteggiata;
+	\item l'avviso ``Low contrast (1.0:1)'' compare anche se i colori sono misti;
+	\item la cornice di selezione dell'associazione è un rettangolo tratteggiato che entra nella classe Company.
+\end{itemize}}
+
+% -----------------------------------------------------------------
+\subsection{\media{} I link del use case si agganciano al bounding box}
+\label{sec:usecase}
+
+\shot{32-actor-usecase-link.png}
+{Actor collegato a un use case.}
+{L'Actor (stick figure con nome sotto) è collegato al use case ``Place an
+order with a long name''. L'ellisse si allarga bene al testo, ma la linea
+finisce sul bordo del \emph{rettangolo} che contiene l'ellisse: si ferma a
+mezz'aria, staccata dal contorno, alla quota del braccio dell'Actor.}
+
+\begin{proposta}
+Per \texttt{JointJSUseCase} usare il \texttt{connectionPoint} di tipo
+\texttt{boundary}, che segue la forma reale.
+\end{proposta}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Package e sovrapposizioni}
+
+\shot{39-package-moved.png}
+{Package con una classe annidata, spostato sopra un'altra classe.}
+{\textit{Person} è annidata nel package e lo ha seguito nello spostamento
+(l'annidamento funziona). Il package è stato però rilasciato sopra
+\textit{Order}, che ora si sovrappone al suo angolo inferiore destro: la
+risoluzione delle sovrapposizioni considera solo le classi. A sinistra, la
+nota della figura~\ref{fig:37-note-rightclick.png} è ancora parzialmente
+coperta dal pannello Style.}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Inspector: scoperta e flusso}
+
+\begin{itemize}
+	\item Il \textbf{doppio click} su un elemento non fa nulla: l'inspector si apre solo con il tasto destro, poco intuitivo. Il README originale indica ``Edit class name on double click'' come fatto.
+	\item \textbf{Esc salva}: non c'è un modo per annullare le modifiche.
+	\item \textbf{Nessuna anteprima live}: il dialog modale copre la classe e il diagramma si aggiorna solo alla chiusura, quindi l'evidenziazione della riga in modifica non si vede.
+	\item Le \textbf{note} appena create sono vuote e non hanno un placeholder.
+\end{itemize}
+
+\shot{71-inspector-diagnostics.png}
+{Inspector della classe con definizione volutamente sbagliata.}
+{La textarea ha i numeri di riga (1--7), lo stereotipo
+\texttt{<<abstract>>}, il nome in minuscolo, un attributo con molteplicità
+\texttt{[1..0]} e tipi in minuscolo. Sotto, la diagnostica è chiara e
+colorata (arancione per i warning, rosso per gli errori), con il numero di
+riga: ``Expected PascalCase'', ``Lower bound 1 is greater than upper bound
+0''. Questa parte funziona bene. La classe sotto il dialog è coperta e non
+riflette ancora le modifiche.}
+
+\shot{36-note-created.png}
+{Nota appena creata in modalità Note.}
+{L'hint dice ``Double click on the paper to create a note.'' e la nota è
+stata creata in alto a sinistra: è un rettangolo con angolo piegato,
+\textbf{completamente vuoto} (nessun testo né placeholder) e per metà sotto il
+pannello Style. Al centro, \textit{Person} e \textit{Order} sono le classi
+usate poi per il test dei package.}
+
+% -----------------------------------------------------------------
+\subsection{\media{} Etichette della toolbar criptiche}
+
+\shot{60-menu-open.png}
+{Menu principale aperto.}
+{Il menu contiene Import project JSON (Ctrl+I), Save project JSON (Ctrl+S),
+Export SVG (Ctrl+E), Export PNG (Ctrl+Shift+E), Settings e Help. È chiaro e
+le scorciatoie sono allineate. Nella toolbar si vedono le abbreviazioni
+\textbf{AsCl}, \textbf{Gener}, \textbf{Aggr}, \textbf{Comp},
+\textbf{InstOf}: non si capiscono senza conoscere l'app, e i bottoni testuali
+non hanno un tooltip. Il titolo ``Mio Diagramma: test/1'' è troncato nel
+campo.}
+
+% =================================================================
+\section{Problemi a bassa priorità}
+
+\subsection{\bassa{} Zoom con la rotella}
+La rotella zooma sempre, anche senza Ctrl, e non c'è pan con la rotella o con
+il touchpad. L'Help (figura~\ref{fig:01-first-run.png}) dice invece ``Ctrl +
+wheel: zoom''. Su un touchpad questo rende la navigazione scomoda.
+
+\subsection{\bassa{} Warning in console a ogni associazione}
+\label{sec:console}
+\begin{lstlisting}
+[console.warning] dia.CellView: A node is not part of the render tree ...
+  at computeNodeBoundingRect -> updateLabels -> renderLabels -> render
+\end{lstlisting}
+Il warning viene emesso quando JointJS misura l'etichetta del \textbf{nome}
+dell'associazione, che ha testo vuoto, durante il primo render. Proposta: non
+creare l'etichetta quando \texttt{name} è vuoto, oppure dare al \texttt{rect}
+dimensioni esplicite.
+
+\subsection{\bassa{} Dettagli}
+
+\shot{01-first-run.png}
+{Help mostrato al primo avvio.}
+{Il dialog ha le sezioni Mouse, Modes (con le scorciatoie su due colonne),
+Shortcuts e un esempio della sintassi della classe. È completo e leggibile.
+Difetti: \textbf{Export PNG compare due volte} nelle Shortcuts (una volta
+dalla lista fissa e una dal menu), e la riga ``Ctrl + wheel: zoom'' è
+imprecisa (vedi sopra).}
+
+\shot{68-after-legacy-import.png}
+{Diagramma dopo l'import di un JSON in formato legacy.}
+{L'import funziona: il titolo diventa ``legacy'', le classi \textit{Legacy}
+e \textit{Other} vengono caricate e l'associazione con
+\texttt{sourceMultiplicity}/\texttt{targetMultiplicity} viene migrata nei
+ruoli (``1'' e ``0..*''). Il JSON di test non aveva ancore, quindi la linea
+passa per il centro delle classi e le etichette finiscono dentro i
+rettangoli. Il bottone Help ha un \textbf{focus ring nero} che resta dopo il
+click. Gli hint sono nascosti (toggle attivo).}
+
+% =================================================================
+\section{Piano di intervento consigliato}
+
+\begin{enumerate}
+	\item \textbf{Correzioni immediate (piccole):}
+	      \begin{itemize}[nosep]
+		      \item spostare il blocco nel registry (sezione~\ref{sec:registry});
+		      \item regex di \texttt{nameRect} (sezione~\ref{sec:textcolor});
+		      \item pausa sul click destro (sezione~\ref{sec:persist});
+		      \item opacità dei bottoni disabilitati;
+		      \item testi degli hint;
+		      \item dettagli minori.
+	      \end{itemize}
+	\item \textbf{Riscrittura della history} (sezioni~\ref{sec:ids} e~\ref{sec:history}):
+	      \begin{itemize}[nosep]
+		      \item snapshot che mantengono gli ID;
+		      \item commit espliciti per azione;
+		      \item eliminazione dei duplicati;
+		      \item selezione rimappata dopo undo e redo;
+		      \item rimozione di \texttt{pauseGraphToJSON}.
+	      \end{itemize}
+	\item \textbf{Layout:}
+	      \begin{itemize}[nosep]
+		      \item pannello Style come colonna o popover (sezione~\ref{sec:panel});
+		      \item dialog Settings;
+		      \item lista dei Warnings (sezione~\ref{sec:warnings}).
+	      \end{itemize}
+	\item \textbf{Resa del diagramma:}
+	      \begin{itemize}[nosep]
+		      \item etichette dei link e diamante;
+		      \item link sul contorno dell'ellisse (sezione~\ref{sec:usecase});
+		      \item font negli export.
+	      \end{itemize}
+	\item \textbf{Validazione e UX:}
+	      \begin{itemize}[nosep]
+		      \item molteplicità dei ruoli;
+		      \item niente selezione in modalità di linking;
+		      \item nome di default;
+		      \item doppio click per l'inspector e Annulla;
+		      \item etichette della toolbar.
+	      \end{itemize}
+\end{enumerate}
+
+\end{document}
