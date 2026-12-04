@@ -28,6 +28,7 @@ import { JointJSGeneralization } from "./components/JointJS/JointJSGeneralizatio
 import ClassInspector from "./components/view/ClassInspector.svelte";
 import Alignment from "./components/capabilities/Alignment.svelte";
 import AssociationInspector from "./components/view/AssociationInspector.svelte";
+import WarningsPanel from "./components/view/WarningsPanel.svelte";
 
 /** Creates a blank element; used on double click on the paper, per editor mode. */
 export const elementFactories: Partial<Record<EditorMode, () => joint.dia.Element>> = {};
@@ -177,3 +178,5 @@ toolGroups.push(
 );
 
 installPackageEmbedding(paper, graph);
+// --- Feature A: validation ---
+panels.push(WarningsPanel);
