@@ -1,5 +1,5 @@
 import type { IUMLLink } from "$lib/types/uml";
-import { conf } from "$lib";
+import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import * as joint from "@joint/core";
 import { measureText, lengthToGridEven, snapSize } from "$lib/utils";
@@ -30,11 +30,11 @@ export const JointJSAssociation = joint.dia.Link.define(
         labels: [
             {
                 attrs: {
-                    text: { "font-size": get(conf).fontSize },
+                    text: { "font-size": get(diagramConfig).fontSize },
                     rect: {
                         fill: "white",
                         stroke: "white",
-                        strokeWidth: get(conf).gridSize / 3
+                        strokeWidth: get(diagramConfig).gridSize / 3
                     },
                 }
             },
@@ -42,7 +42,7 @@ export const JointJSAssociation = joint.dia.Link.define(
                 position: 0.5,
                 attrs: {
                     text: {
-                        "font-size": get(conf).fontSize,
+                        "font-size": get(diagramConfig).fontSize,
                         "font-style": "italic"
                     },
                     rect: {
@@ -53,11 +53,11 @@ export const JointJSAssociation = joint.dia.Link.define(
             },
             {
                 attrs: {
-                    text: { "font-size": get(conf).fontSize },
+                    text: { "font-size": get(diagramConfig).fontSize },
                     rect: {
                         fill: "white",
                         stroke: "white",
-                        strokeWidth: get(conf).gridSize / 3
+                        strokeWidth: get(diagramConfig).gridSize / 3
                     },
                 }
             }
@@ -94,18 +94,18 @@ export const JointJSAssociation = joint.dia.Link.define(
             const router = this.router();
 
             const sourceMultiplicity = this.get("sourceMultiplicity");
-            const sourceLabelLength = snapSize(measureText(sourceMultiplicity).width, get(conf).gridSize * 2, Math.ceil)
+            const sourceLabelLength = snapSize(measureText(sourceMultiplicity).width, get(diagramConfig).gridSize * 2, Math.ceil)
 
             let sourceLabelPosition = 1;
             const sourceDirection = router?.args.startDirections[0];
             if (sourceDirection === "top") {
-                sourceLabelPosition = get(conf).gridSize * 1;
+                sourceLabelPosition = get(diagramConfig).gridSize * 1;
             } else if (sourceDirection === "bottom") {
-                sourceLabelPosition = get(conf).gridSize * 1;
+                sourceLabelPosition = get(diagramConfig).gridSize * 1;
             } else if (sourceDirection === "left") {
-                sourceLabelPosition = get(conf).gridSize * 1.5;
+                sourceLabelPosition = get(diagramConfig).gridSize * 1.5;
             } else if (sourceDirection === "right") {
-                sourceLabelPosition = get(conf).gridSize * 1.5;
+                sourceLabelPosition = get(diagramConfig).gridSize * 1.5;
             }
 
             this.label(0, {
@@ -128,13 +128,13 @@ export const JointJSAssociation = joint.dia.Link.define(
             let targetLabelPosition = 1;
             const targetDirection = router?.args.endDirections[0];
             if (targetDirection === "top") {
-                targetLabelPosition = get(conf).gridSize * 1;
+                targetLabelPosition = get(diagramConfig).gridSize * 1;
             } else if (targetDirection === "bottom") {
-                targetLabelPosition = get(conf).gridSize * 1;
+                targetLabelPosition = get(diagramConfig).gridSize * 1;
             } else if (targetDirection === "left") {
-                targetLabelPosition = get(conf).gridSize * 1.5;
+                targetLabelPosition = get(diagramConfig).gridSize * 1.5;
             } else if (targetDirection === "right") {
-                targetLabelPosition = get(conf).gridSize * 1.5;
+                targetLabelPosition = get(diagramConfig).gridSize * 1.5;
             }
 
             this.label(2, {
@@ -153,7 +153,7 @@ export const JointJSAssociation = joint.dia.Link.define(
             // ----
 
             const name = this.get("name");
-            const nameLabelLength = snapSize(measureText(name).width, get(conf).gridSize * 2, Math.ceil)
+            const nameLabelLength = snapSize(measureText(name).width, get(diagramConfig).gridSize * 2, Math.ceil)
 
             this.label(1, {
                 attrs: {

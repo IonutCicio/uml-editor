@@ -1,21 +1,12 @@
 <script lang="ts">
 	import * as joint from "@joint/core";
-	import {
-		EditorMode,
-		paper,
-		graph,
-		exportJSON,
-		exportSVG,
-		importJSON,
-	} from "$lib/utils";
-	import { JointJSClass } from "./JointJS/JointJSClass";
+	import { EditorMode, paper, graph } from "$lib/utils";
+	import { exportJSON, exportSVG, importJSON } from "$lib/io";
+	import { diagramConfig } from "$lib";
+	import { elementFactories, inspectors, panels } from "$lib/registry";
 	import Toolbar from "./Toolbar.svelte";
-	import { JointJSNote } from "./JointJS/JointJSNote";
-	import { JointJSAssociation } from "./JointJS/JointJSAssociation";
 	import Selection from "./capabilities/Selection.svelte";
 	import Panning from "./capabilities/Panning.svelte";
-	import ClassInspector from "./view/ClassInspector.svelte";
-	import AssociationInspector from "./view/AssociationInspector.svelte";
 	import { onMount } from "svelte";
 	import Linking from "./capabilities/Linking.svelte";
 	import PropertyInspector from "./view/PropertyInspector.svelte";
@@ -50,6 +41,14 @@
 		isPaperReady = true;
 	});
 
+	// Expose the configured font to CSS (see app.css).
+	$effect((): void => {
+		document.documentElement.style.setProperty(
+			"--diagram-font",
+			`'${$diagramConfig.fontFamily}'`,
+		);
+	});
+
 	$effect((): void => {
 		if (!inspectedCellViewDialogElement) {
 			return;
@@ -80,6 +79,11 @@
 			}
 		}
 
+		// Mode shortcuts are plain keys; never hijack ctrl/meta combinations.
+		if (event.ctrlKey || event.metaKey) {
+			return;
+		}
+
 		if (
 			event.target instanceof HTMLElement &&
 			(event.target.tagName === "INPUT" ||
@@ -105,17 +109,7 @@
 		"blank:pointerdblclick",
 		function (event: joint.dia.Event, x: number, y: number) {
 			event.preventDefault();
-			let obj = undefined;
-
-			if (
-				editorMode === EditorMode.Class ||
-				editorMode === EditorMode.Panning ||
-				editorMode === EditorMode.Selection
-			) {
-				obj = new JointJSClass();
-			} else if (editorMode == EditorMode.Note) {
-				obj = new JointJSNote();
-			}
+			const obj = elementFactories[editorMode]?.();
 
 			if (!obj) {
 				return;
@@ -168,6 +162,13 @@
 				bind:this={paperElement}
 			></div>
 		</div>
+
+		<!-- Overlay for registered panels (see registry.ts); panels opt in to pointer events. -->
+		<div class="absolute inset-0 z-10 pointer-events-none">
+			{#each panels as Panel}
+				<Panel {selectedCellViews} />
+			{/each}
+		</div>
 	</div>
 </div>
 
@@ -184,9 +185,11 @@
 	oncontextmenu={(event): void => event.preventDefault()}
 	class="m-auto p-2"
 >
-	{#if inspectedCellView?.model instanceof JointJSClass}
-		<ClassInspector model={inspectedCellView.model} />
-	{:else if inspectedCellView?.model instanceof JointJSAssociation}
-		<AssociationInspector component={inspectedCellView.model} />
+	{#if inspectedCellView}
+		{@const model = inspectedCellView.model}
+		{@const Inspector = inspectors.find((i) => i.match(model))?.component}
+		{#if Inspector}
+			<Inspector {model} />
+		{/if}
 	{/if}
 </dialog>

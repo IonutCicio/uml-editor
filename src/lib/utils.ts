@@ -1,6 +1,6 @@
 import * as joint from "@joint/core";
 import { get } from 'svelte/store';
-import { conf } from ".";
+import { diagramConfig } from ".";
 import { JointJSActor } from "./components/JointJS/JointJSActor";
 import { JointJSAssociation } from "./components/JointJS/JointJSAssociation";
 import { JointJSClass } from "./components/JointJS/JointJSClass";
@@ -49,7 +49,7 @@ export const paper: joint.dia.Paper = new joint.dia.Paper({
 	model: graph,
 	background: { color: "white" },
 	cellViewNamespace: cellNamespace,
-	gridSize: get(conf).gridSize,
+	gridSize: get(diagramConfig).gridSize,
 	drawGrid: {
 		name: "fixedDot",
 	},
@@ -87,12 +87,13 @@ export enum EditorMode {
 	Panning,
 	Selection,
 
-
 	// UML Class Diagram
 	Class,
 	Association,
 	Generalization,
-	// DashedLine, // dashed line for AssociationClass or Note
+	AssociationClass,
+	Aggregation,
+	Composition,
 
 	// UML Class Diagram (extensional level)
 	Object,
@@ -104,26 +105,52 @@ export enum EditorMode {
 	UseCase,
 
 	// Extra
+	Package,
 	Note
 }
 
 export namespace EditorMode {
+	// Keyboard shortcut per mode ("" = none). Must be unique; ctrl/meta combos are never mapped.
 	const SHORTCUT_MAP: Record<EditorMode, string> = {
 		[EditorMode.Panning]: "1",
 		[EditorMode.Selection]: "2",
 		[EditorMode.Class]: "3",
 		[EditorMode.Association]: "4",
 		[EditorMode.Generalization]: "5",
-		[EditorMode.Object]: "",
-		[EditorMode.Link]: "",
-		[EditorMode.InstanceOf]: "",
-		[EditorMode.Actor]: "",
-		[EditorMode.UseCase]: "",
+		[EditorMode.AssociationClass]: "6",
+		[EditorMode.Aggregation]: "7",
+		[EditorMode.Composition]: "8",
+		[EditorMode.Object]: "o",
+		[EditorMode.Link]: "l",
+		[EditorMode.InstanceOf]: "f",
+		[EditorMode.Actor]: "a",
+		[EditorMode.UseCase]: "u",
+		[EditorMode.Package]: "p",
 		[EditorMode.Note]: "0",
 	};
 
+	const LABEL_MAP: Record<EditorMode, string> = {
+		[EditorMode.Panning]: "Panning",
+		[EditorMode.Selection]: "Selection",
+		[EditorMode.Class]: "Class",
+		[EditorMode.Association]: "Association",
+		[EditorMode.Generalization]: "Generalization",
+		[EditorMode.AssociationClass]: "Association class",
+		[EditorMode.Aggregation]: "Aggregation",
+		[EditorMode.Composition]: "Composition",
+		[EditorMode.Object]: "Object",
+		[EditorMode.Link]: "Link",
+		[EditorMode.InstanceOf]: "Instance of",
+		[EditorMode.Actor]: "Actor",
+		[EditorMode.UseCase]: "Use case",
+		[EditorMode.Package]: "Package",
+		[EditorMode.Note]: "Note",
+	};
+
 	const REVERSE_SHORTCUT_MAP: Record<string, EditorMode> = Object.fromEntries(
-		Object.entries(SHORTCUT_MAP).map(([mode, shortcut]) => [shortcut, Number(mode)])
+		Object.entries(SHORTCUT_MAP)
+			.filter(([, shortcut]) => shortcut !== "")
+			.map(([mode, shortcut]) => [shortcut, Number(mode)])
 	);
 
 	export function toShortcut(mode: EditorMode): string {
@@ -131,7 +158,12 @@ export namespace EditorMode {
 	}
 
 	export function fromShortcut(shortcut: string): EditorMode | undefined {
-		return REVERSE_SHORTCUT_MAP[shortcut];
+		return shortcut === "" ? undefined : REVERSE_SHORTCUT_MAP[shortcut];
+	}
+
+	/** Short human-readable name of a mode. */
+	export function label(mode: EditorMode): string {
+		return LABEL_MAP[mode];
 	}
 }
 
@@ -238,15 +270,15 @@ export function getBorderColor(color: string): string {
 }
 
 
-// TODO: basically make such a method, but you have to specify the rounding method, the gridsize (not take it from conf)
-// And it can be something like "snapToGrid(point, gridSize, Math.ceil)"
+
+
 export function snapSize(size: number, gridSize: number, roundingFunction: (n: number) => number): number {
 	return roundingFunction(size / gridSize) * gridSize;
 }
 
 export function snapSizeToClosest(size: number): number {
-	const floorSnap = snapSize(size, get(conf).gridSize, Math.floor);
-	const ceilSnap = snapSize(size, get(conf).gridSize, Math.ceil);
+	const floorSnap = snapSize(size, get(diagramConfig).gridSize, Math.floor);
+	const ceilSnap = snapSize(size, get(diagramConfig).gridSize, Math.ceil);
 
 	if (size - floorSnap < ceilSnap - size) {
 		return floorSnap;
@@ -256,13 +288,15 @@ export function snapSizeToClosest(size: number): number {
 }
 
 export function lengthToGridEven(size: number): number {
-	return snapSize(size, get(conf).gridSize, Math.ceil);
+	return snapSize(size, get(diagramConfig).gridSize, Math.ceil);
 }
 
 
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d')!;
-ctx.font = `${get(conf).fontSize}px "Cascadia Code"`;
+diagramConfig.subscribe(({ fontSize, fontFamily }) => {
+	ctx.font = `${fontSize}px "${fontFamily}"`;
+});
 
 export interface TextDimensions {
 	width: number;
@@ -272,85 +306,9 @@ export interface TextDimensions {
 export function measureText(text: string): TextDimensions {
 	return {
 		width: ctx.measureText(text).width,
-		height: text.split("\n").length * get(conf).fontSize * 1.2,
+		height: text.split("\n").length * get(diagramConfig).fontSize * 1.2,
 	}
 }
-
-export function exportSVG() {
-	const bbox = paper.getContentBBox();
-	const svg = paper.el.querySelector("svg")?.cloneNode(true);
-	if (!svg || !bbox || !(svg instanceof Element)) {
-		return
-	}
-
-	svg.setAttribute('width', `${bbox.width}`);
-	svg.setAttribute('height', `${bbox.height}`);
-	svg.setAttribute('viewBox', `
-        ${bbox.x} 
-        ${bbox.y} 
-        ${bbox.width} 
-        ${bbox.height}
-    `);
-
-
-	svg.querySelector('.joint-grid-layer')?.remove();
-	svg.querySelector('.joint-tools-layer')?.remove();
-
-	const url = URL.createObjectURL(
-		new Blob([new XMLSerializer().serializeToString(svg)], {
-			type: "image/svg+xml;charset=utf-8",
-		}),
-	);
-
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = "diagram.svg";
-	a.click();
-
-	URL.revokeObjectURL(url);
-}
-
-export function exportJSON() {
-	const url = URL.createObjectURL(
-		new Blob([JSON.stringify(graph.toJSON())], {
-			type: "application/json",
-		}),
-	);
-
-	const a = document.createElement("a");
-	a.href = url;
-	// TODO: handle filename
-	a.download = "diagram.json";
-	a.click();
-}
-
-export function importJSON() {
-	const input = document.createElement("input");
-	input.type = "file";
-	input.accept = ".json";
-
-	input.addEventListener("change", async (event: Event) => {
-		const file = (event.target as HTMLInputElement).files?.item(0);
-		if (!file) {
-			return;
-		}
-
-		try {
-			const text = await file?.text();
-			const json = JSON.parse(text);
-
-			graph.fromJSON(json);
-		} catch (err) {
-			alert("Invalid JSON file.");
-			console.error(err);
-		}
-	});
-
-	input.click(); // Must happen inside user event
-}
-
-
-
 
 
 // const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -359,7 +317,7 @@ export function importJSON() {
 //
 // svg.setAttribute("style", "position: absolute; bottom: 0; left: 0; z-index: -100;")
 // textElement.setAttribute("font-family", "Cascadia Code");
-// textElement.setAttribute("font-size", `${get(conf).fontSize}px`);
+// textElement.setAttribute("font-size", `${get(diagramConfig).fontSize}px`);
 // textElement.style.whiteSpace = "pre";
 // document.body.appendChild(svg);
 //
@@ -369,13 +327,13 @@ export function importJSON() {
 // }
 
 // export function lengthToGridEven(length: number): number {
-//     return Math.ceil(length / (get(conf).gridSize * 2)) * get(conf).gridSize * 2
+//     return Math.ceil(length / (get(diagramConfig).gridSize * 2)) * get(diagramConfig).gridSize * 2
 // }
 
-// Math.floor(size / get(conf).gridSize) * get(conf).gridSize
-// Math.ceil(size / get(conf).gridSize) * get(conf).gridSize
+// Math.floor(size / get(diagramConfig).gridSize) * get(diagramConfig).gridSize
+// Math.ceil(size / get(diagramConfig).gridSize) * get(diagramConfig).gridSize
 
-// return Math.ceil(length / get(conf).gridSize) * get(conf).gridSize
+// return Math.ceil(length / get(diagramConfig).gridSize) * get(diagramConfig).gridSize
 
 // startDirections: ['top', 'bottom', 'left', 'right'],
 // endDirections: ['top', 'bottom', 'left', 'right']
@@ -402,14 +360,14 @@ export function importJSON() {
 //     let ports = []
 //
 //     let portSerialId = 0
-//     for (let x = 0; x <= width; x += get(conf).gridSize) {
+//     for (let x = 0; x <= width; x += get(diagramConfig).gridSize) {
 //         portSerialId++;
 //         ports.push({ id: `${id}-port-t-${portSerialId} `, args: { x, y: 0 }, type: 't' })
 //         ports.push({ id: `${id}-port-b-${portSerialId} `, args: { x, y: height }, type: 'b' })
 //     }
 //
 //     portSerialId = 0;
-//     for (let y = get(conf).gridSize; y < height; y += get(conf).gridSize) {
+//     for (let y = get(diagramConfig).gridSize; y < height; y += get(diagramConfig).gridSize) {
 //         portSerialId++;
 //         ports.push({ id: `${id}-port-l-${portSerialId} `, args: { x: 0, y }, type: 'l' })
 //         ports.push({ id: `${id}-port-r-${portSerialId} `, args: { x: width, y }, type: 'r' })
@@ -420,7 +378,7 @@ export function importJSON() {
 //             attrs: {
 //                 body: {
 //                     magnet: true,
-//                     r: get(conf).gridSize / 2,
+//                     r: get(diagramConfig).gridSize / 2,
 //                     fill: 'transparent',
 //                     strokeWidth: 2,
 //                 }

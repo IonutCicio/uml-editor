@@ -1,5 +1,5 @@
 import type { IUMLLink } from "$lib/types/uml";
-import { conf } from "$lib";
+import { diagramConfig } from "$lib";
 import { get } from "svelte/store";
 import * as joint from "@joint/core";
 import { lengthToGridEven, measureText } from "$lib/utils";
@@ -27,7 +27,7 @@ export const JointJSDashedLine = joint.dia.Link.define(
                 position: 0.5,
                 attrs: {
                     text: {
-                        "font-size": get(conf).fontSize,
+                        "font-size": get(diagramConfig).fontSize,
                         "font-style": "italic"
                     },
                     rect: {

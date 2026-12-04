@@ -1,12 +1,12 @@
 import * as joint from "@joint/core";
 import type { IUMLLink } from "$lib/types/uml";
-import { conf } from "$lib";
+import { diagramConfig } from "$lib";
 import { get } from 'svelte/store';
 
 const RECT = {
     fill: "white",
     stroke: "white",
-    strokeWidth: get(conf).gridSize / 2,
+    strokeWidth: get(diagramConfig).gridSize / 2,
 };
 
 export const JointJSInstanceOf = joint.dia.Link.define(
@@ -21,7 +21,7 @@ export const JointJSInstanceOf = joint.dia.Link.define(
                 fill: "none",
                 targetMarker: {
                     type: "path",
-                    d: `M ${get(conf).gridSize} -${get(conf).gridSize / 2} 0 0 ${get(conf).gridSize} ${get(conf).gridSize / 2} Z`,
+                    d: `M ${get(diagramConfig).gridSize} -${get(diagramConfig).gridSize / 2} 0 0 ${get(diagramConfig).gridSize} ${get(diagramConfig).gridSize / 2} Z`,
                     fill: "white",
                     stroke: "hsl(0, 0%, 0%)",
                     strokeWidth: 2,
@@ -37,7 +37,7 @@ export const JointJSInstanceOf = joint.dia.Link.define(
                 position: 0.5,
                 attrs: {
                     text: {
-                        "font-size": get(conf).fontSize,
+                        "font-size": get(diagramConfig).fontSize,
                         "font-style": "italic",
                     },
                     rect: RECT,

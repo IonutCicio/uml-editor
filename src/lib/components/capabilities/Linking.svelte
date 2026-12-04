@@ -7,11 +7,9 @@
 		pauseGraphToJSON,
 		snapSizeToClosest,
 	} from "$lib/utils";
-	import { JointJSAssociation } from "../JointJS/JointJSAssociation";
-	import { JointJSClass } from "../JointJS/JointJSClass";
-	import { conf } from "$lib";
+	import { diagramConfig } from "$lib";
 	import { get } from "svelte/store";
-	import { JointJSGeneralization } from "../JointJS/JointJSGeneralization";
+	import { linkFactories } from "$lib/registry";
 
 	// TODO: vertices, unless really close to an element point
 
@@ -21,10 +19,8 @@
 		editorMode: EditorMode;
 	} = $props();
 
-	let isInLinkingMode: boolean = $derived(
-		editorMode === EditorMode.Association ||
-			editorMode === EditorMode.Generalization,
-	);
+	// A mode is a linking mode iff it has an entry in `linkFactories` (see registry.ts).
+	let isInLinkingMode: boolean = $derived(editorMode in linkFactories);
 
 	type Direction = "top" | "bottom" | "left" | "right";
 
@@ -57,15 +53,29 @@
 		}
 	});
 
-	function getClosestClass(x: number, y: number): joint.dia.Element | null {
+	// Closest element the current link factory can connect: any valid source while
+	// choosing the source, otherwise any valid target for the chosen source.
+	function getClosestElement(x: number, y: number): joint.dia.Element | null {
+		const factory = linkFactories[editorMode];
+		if (!factory) {
+			return null;
+		}
+		const source = previewSource
+			? graph.getCell(previewSource.id)
+			: undefined;
+		const canConnect = (el: joint.dia.Element): boolean =>
+			source instanceof joint.dia.Element
+				? factory.canConnect(source, el)
+				: factory.canConnect(el, null);
+
 		const point = new joint.g.Point(x, y);
 
-		let closestElement = null;
+		let closestElement: joint.dia.Element | null = null;
 		let minDistance = Infinity;
 
 		graph
 			.getElements()
-			.filter((el) => el instanceof JointJSClass)
+			.filter(canConnect)
 			.forEach((el) => {
 				const distance = point.distance(
 					el.getBBox().pointNearestToPoint(point),
@@ -104,7 +114,7 @@
 			y: event.clientY || 0,
 		});
 
-		const closestObj = getClosestClass(localPoint.x, localPoint.y);
+		const closestObj = getClosestElement(localPoint.x, localPoint.y);
 		if (!closestObj) {
 			return;
 		}
@@ -117,15 +127,15 @@
 		let height1 = objectCell.getBBox().height;
 
 		let points = [];
-		for (let x = x1; x <= x1 + width1; x += get(conf).gridSize) {
+		for (let x = x1; x <= x1 + width1; x += get(diagramConfig).gridSize) {
 			points.push([x, y1]);
 			points.push([x, y1 + height1]);
 		}
 
 		for (
-			let y = y1 + get(conf).gridSize;
+			let y = y1 + get(diagramConfig).gridSize;
 			y < y1 + height1;
-			y += get(conf).gridSize
+			y += get(diagramConfig).gridSize
 		) {
 			points.push([x1, y]);
 			points.push([x1 + width1, y]);
@@ -287,13 +297,7 @@
 			},
 		};
 
-		let link = undefined;
-
-		if (editorMode === EditorMode.Association) {
-			link = new JointJSAssociation(linkProperties);
-		} else if (editorMode === EditorMode.Generalization) {
-			link = new JointJSGeneralization(linkProperties);
-		}
+		const link = linkFactories[editorMode]?.create(linkProperties);
 
 		if (!link) {
 			return;

@@ -2,7 +2,7 @@
 	import { EditorMode, graph, paper, pauseGraphToJSON } from "$lib/utils";
 	import * as joint from "@joint/core";
 	import { ClassResizeTool } from "../JointJS/ClassResizeTool";
-	import { conf } from "$lib";
+	import { diagramConfig } from "$lib";
 
 	let {
 		selectedCellViews = $bindable([]),
@@ -28,7 +28,7 @@
 
 	const BOUDNARY = {
 		focusOpacity: 1,
-		padding: $conf.gridSize,
+		padding: $diagramConfig.gridSize,
 		useModelGeometry: true,
 		attributes: {
 			stroke: "black",

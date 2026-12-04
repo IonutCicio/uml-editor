@@ -1,6 +1,6 @@
 import { type IUMLClass, } from '$lib/types/uml';
 import { graph, snapSize, measureText } from '$lib/utils';
-import { Attribute, conf, Operation, Parameter, UMLClass } from '$lib';
+import { Attribute, diagramConfig, Operation, Parameter, UMLClass } from '$lib';
 import { get } from 'svelte/store';
 import * as joint from '@joint/core';
 
@@ -13,11 +13,13 @@ const WARNING_ATTRS = {
 	fill: 'red',
 	textDecoration: "underline wavy red 1.5px",
 };
+const DEFAULT_STYLE = get(diagramConfig).defaultStyle;
+
 
 const TEXT_ATTRS = {
-	fontSize: get(conf).fontSize,
+	fontSize: get(diagramConfig).fontSize,
 	textVerticalAnchor: "middle",
-	fill: 'black'
+	fill: get(diagramConfig).defaultStyle.textColor
 }
 
 // TODO: handle errors / warnings;
@@ -32,15 +34,15 @@ export const JointJSClass = joint.dia.Element.define(
 			body: {
 				refWidth: '100%',
 				refHeight: '100%',
-				strokeWidth: 2,
-				stroke: 'hsl(0, 0%, 0%)',
-				fill: 'hsl(0, 0%, 100%)',
+				strokeWidth: DEFAULT_STYLE.strokeWidth,
+				stroke: DEFAULT_STYLE.stroke,
+				fill: DEFAULT_STYLE.fill,
 			},
 			nameRect: {
 				refWidth: '100%',
-				fill: 'hsl(0, 0%, 95%)',
-				stroke: 'black',
-				strokeWidth: 2,
+				fill: DEFAULT_STYLE.nameFill,
+				stroke: DEFAULT_STYLE.stroke,
+				strokeWidth: DEFAULT_STYLE.strokeWidth,
 
 			},
 			name: {
@@ -48,7 +50,7 @@ export const JointJSClass = joint.dia.Element.define(
 				textAnchor: 'middle',
 				textVerticalAnchor: 'middle',
 				style: 'font-weight: 600 !important',
-				fontSize: get(conf).fontSize,
+				fontSize: get(diagramConfig).fontSize,
 			},
 			divider: {
 				x1: 0,
@@ -80,8 +82,8 @@ export const JointJSClass = joint.dia.Element.define(
 
 			let minWidth = this.size().width;
 			let currentY = snapSize(
-				measureText(umlClass.name.value).height + get(conf).gridSize,
-				get(conf).gridSize * 2,
+				measureText(umlClass.name.value).height + get(diagramConfig).gridSize,
+				get(diagramConfig).gridSize * 2,
 				Math.ceil
 			);
 
@@ -96,15 +98,15 @@ export const JointJSClass = joint.dia.Element.define(
 				strokeWidth: this.attr('body/strokeWidth'),
 			}
 
-			minWidth = Math.max(minWidth, measureText(umlClass.name.value || 'Class').width + get(conf).gridSize)
+			minWidth = Math.max(minWidth, measureText(umlClass.name.value || 'Class').width + get(diagramConfig).gridSize)
 			if (umlClass.attributes.length === 0 && umlClass.operations.length === 0) {
-				currentY += get(conf).gridSize * 2;
+				currentY += get(diagramConfig).gridSize * 2;
 			}
 
 			umlClass.attributes.forEach((attribute, index) => {
-				minWidth = Math.max(minWidth, measureText(attribute.toString()).width + get(conf).gridSize);
+				minWidth = Math.max(minWidth, measureText(attribute.toString()).width + get(diagramConfig).gridSize);
 
-				const lineAttrs = { y: currentY + get(conf).gridSize, ...TEXT_ATTRS };
+				const lineAttrs = { y: currentY + get(diagramConfig).gridSize, ...TEXT_ATTRS };
 
 				const newAttrs: Record<string, any> = {};
 
@@ -148,7 +150,7 @@ export const JointJSClass = joint.dia.Element.define(
 				Object.assign(attrs, newAttrs);
 
 				attrs[`attribute-${index}`] = {
-					x: get(conf).gridSize / 2,
+					x: get(diagramConfig).gridSize / 2,
 					...lineAttrs
 				};
 
@@ -159,7 +161,7 @@ export const JointJSClass = joint.dia.Element.define(
 						.map((selector) => ({ tagName: "tspan", selector }))
 				});
 
-				currentY += get(conf).gridSize * 2;
+				currentY += get(diagramConfig).gridSize * 2;
 			});
 
 			attrs["divider"] = {
@@ -170,9 +172,9 @@ export const JointJSClass = joint.dia.Element.define(
 			};
 
 			umlClass.operations.forEach((operation, index) => {
-				minWidth = Math.max(minWidth, measureText(operation.toString()).width + get(conf).gridSize);
+				minWidth = Math.max(minWidth, measureText(operation.toString()).width + get(diagramConfig).gridSize);
 
-				const lineAttrs = { y: currentY + get(conf).gridSize, ...TEXT_ATTRS };
+				const lineAttrs = { y: currentY + get(diagramConfig).gridSize, ...TEXT_ATTRS };
 
 				const newAttrs: Record<string, any> = {};
 
@@ -266,7 +268,7 @@ export const JointJSClass = joint.dia.Element.define(
 				Object.assign(attrs, newAttrs);
 
 				attrs[`operation-${index}`] = {
-					x: get(conf).gridSize / 2,
+					x: get(diagramConfig).gridSize / 2,
 					...lineAttrs
 				};
 
@@ -277,12 +279,12 @@ export const JointJSClass = joint.dia.Element.define(
 						.map((selector) => ({ tagName: "tspan", selector }))
 				});
 
-				currentY += get(conf).gridSize * 2;
+				currentY += get(diagramConfig).gridSize * 2;
 			});
 
 			this.resize(
-				snapSize(minWidth, get(conf).gridSize * 2, Math.ceil),
-				snapSize(Math.max(currentY, this.size().height), get(conf).gridSize * 2, Math.ceil)
+				snapSize(minWidth, get(diagramConfig).gridSize * 2, Math.ceil),
+				snapSize(Math.max(currentY, this.size().height), get(diagramConfig).gridSize * 2, Math.ceil)
 			);
 			this.attr(attrs);
 			this.set('markup', markup)

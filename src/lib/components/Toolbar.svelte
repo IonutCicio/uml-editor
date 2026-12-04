@@ -2,14 +2,11 @@
 	import { EditorMode } from "$lib/utils";
 	import Zoom from "./capabilities/Zoom.svelte";
 	import History from "./capabilities/History.svelte";
-	import { exportJSON, exportSVG, importJSON } from "$lib/utils";
+	import { toolGroups, menuItems } from "$lib/registry";
 	import {
 		Menu,
 		Hand,
 		SquareDashedMousePointer,
-		Folder,
-		Download,
-		Image,
 		// Github,
 	} from "@lucide/svelte";
 
@@ -32,35 +29,6 @@
 		},
 	];
 
-	const umlToolsCollections = [
-		[
-			{ text: "Class", mode: EditorMode.Class },
-			{ text: "Assoc", mode: EditorMode.Association },
-			{ text: "Gener", mode: EditorMode.Generalization },
-		],
-		[{ text: "Note", mode: EditorMode.Note }],
-	];
-
-	const menuItems = [
-		{
-			icon: Folder,
-			label: "Import project JSON",
-			shortcut: "Ctrl + I",
-			function: importJSON,
-		},
-		{
-			icon: Download,
-			label: "Save project JSON",
-			shortcut: "Ctrl + S",
-			function: exportJSON,
-		},
-		{
-			icon: Image,
-			label: "Export SVG",
-			shortcut: "Ctrl + E",
-			function: exportSVG,
-		},
-	];
 </script>
 
 <div
@@ -84,7 +52,7 @@
 			<tool.icon size={16} />
 		</button>
 	{/each}
-	{#each umlToolsCollections as toolsCollection, index}
+	{#each toolGroups as toolsCollection, index}
 		{#if index == 0}
 			<hr class="h-5 w-0 border-l" />
 		{:else}
@@ -92,6 +60,7 @@
 		{/if}
 		{#each toolsCollection as tool}
 			<button
+				title={tool.hint ?? EditorMode.label(tool.mode)}
 				class:selected={editorMode == tool.mode}
 				class="word relative"
 				onclick={() => (editorMode = tool.mode)}
@@ -125,7 +94,7 @@
 				onclick={(event: MouseEvent): void => {
 					item.function();
 					const currentTarget = event.currentTarget as HTMLElement;
-					currentTarget.closest("[popover]")?.hidePopover();
+					currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
 				}}
 				class="w-full flex! items-center gap-3 px-3 py-2"
 			>
