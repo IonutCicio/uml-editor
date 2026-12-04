@@ -2,11 +2,10 @@ import * as joint from "@joint/core";
 
 // Note: this is only for autocomplete, jointjs handles them internally
 
-export interface IUMLClass extends joint.dia.Element {
+// (a type alias: an interface overriding `get` is incompatible with Element's generic `get`)
+export type IUMLClass = joint.dia.Element & {
     update(): void;
-
-    get(key: "definition"): string;
-}
+};
 
 export interface IUMLLink extends joint.dia.Link {
     update(): void;

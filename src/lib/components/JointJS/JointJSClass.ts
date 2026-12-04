@@ -1,6 +1,7 @@
 import { type IUMLClass, } from '$lib/types/uml';
 import { graph, snapSize, measureText } from '$lib/utils';
-import { Attribute, diagramConfig, Operation, Parameter, UMLClass } from '$lib';
+import { Attribute, diagramConfig, Operation, Parameter, Severity, UMLClass, type Diagnostic } from '$lib';
+import { sectionLines } from '$lib/validation';
 import { get } from 'svelte/store';
 import * as joint from '@joint/core';
 
@@ -10,21 +11,77 @@ const ERROR_ATTRS = {
 };
 
 const WARNING_ATTRS = {
-	fill: 'red',
-	textDecoration: "underline wavy red 1.5px",
+	fill: 'orange',
+	textDecoration: "underline wavy orange 1.5px",
 };
+
 const DEFAULT_STYLE = get(diagramConfig).defaultStyle;
 
-
-const TEXT_ATTRS = {
-	fontSize: get(diagramConfig).fontSize,
-	textVerticalAnchor: "middle",
-	fill: get(diagramConfig).defaultStyle.textColor
+/** Style of a token given the diagnostics that concern it (errors win over warnings). */
+function severityAttrs(diagnostics: Diagnostic[] | undefined): Record<string, any> {
+	if (!diagnostics?.length) {
+		return {};
+	}
+	if (diagnostics.some((d) => d.severity === Severity.Error)) {
+		return ERROR_ATTRS;
+	}
+	return diagnostics.some((d) => d.severity === Severity.Warning) ? WARNING_ATTRS : {};
 }
 
-// TODO: handle errors / warnings;
-// TODO: make it more detailed, for [ ] too, and for () and for : (like operations and like that)
-// TODO: get the anchors attached to this object, and take the minium of those heights / widths (dy, dx)...
+/** `<title>` child (native hover tooltip) with every message of `diagnostics`; none if empty. */
+function titleMarkup(diagnostics: Diagnostic[]): joint.dia.MarkupJSON {
+	const messages = diagnostics
+		.filter((d) => d.severity !== Severity.Hint)
+		.map((d) => d.message);
+	return messages.length ? [{ tagName: "title", textContent: messages.join("\n") }] : [];
+}
+
+/** Tokens "[", value, "]" of a multiplicity (an invalid value is shown as "[?]"). */
+function multiplicityAttrs(
+	prefix: string,
+	multiplicity: string,
+	diagnostics: Diagnostic[],
+	lineAttrs: Record<string, any>,
+): Record<string, any> {
+	if (!multiplicity && diagnostics.length === 0) {
+		return {};
+	}
+	const style = severityAttrs(diagnostics);
+	return {
+		[`${prefix}-lbracket`]: { text: " [", ...lineAttrs, ...style },
+		[prefix]: { text: multiplicity ? multiplicity.slice(1, -1) : "?", ...lineAttrs, ...style },
+		[`${prefix}-rbracket`]: { text: "]", ...lineAttrs, ...style },
+	};
+}
+
+/**
+ * Smallest size the element can have so that the anchors of the links attached to it stay
+ * inside it. Only numeric offsets of top-left based anchors are considered; percentages
+ * scale with the element and always fit.
+ */
+function anchorMinSize(element: joint.dia.Element): { width: number; height: number } {
+	const min = { width: 0, height: 0 };
+	const links = (element.graph ?? graph)?.getConnectedLinks(element) ?? [];
+	for (const link of links) {
+		for (const side of ["source", "target"] as const) {
+			const end: any = link.get(side);
+			if (end?.id !== element.id || !end.anchor) {
+				continue;
+			}
+			if (end.anchor.name && end.anchor.name !== "topLeft") {
+				continue;
+			}
+			const { dx, dy } = end.anchor.args ?? {};
+			if (typeof dx === "number") {
+				min.width = Math.max(min.width, dx);
+			}
+			if (typeof dy === "number") {
+				min.height = Math.max(min.height, dy);
+			}
+		}
+	}
+	return min;
+}
 
 export const JointJSClass = joint.dia.Element.define(
 	'custom.JointJSClass',
@@ -64,33 +121,71 @@ export const JointJSClass = joint.dia.Element.define(
 
 		initialize: function(this: IUMLClass) {
 			joint.dia.Element.prototype.initialize.apply(this, arguments as any);
-			this.on("change:size change:attrs change:name change:attributes change:operations", this.update);
+			this.on("change:size change:attrs change:name change:attributes change:operations change:definition", this.update);
 			this.update();
 		},
 
 		update: function(this: IUMLClass) {
-			const umlClass = UMLClass.fromString(this.get('definition'));
+			const { gridSize, fontSize, defaultStyle } = get(diagramConfig);
+			const definition: string = this.get('definition') ?? '';
+			const umlClass = UMLClass.fromString(definition);
+			const lines = sectionLines(definition);
+
+			// Diagnostics grouped by definition line (used for the per-line tooltip).
+			const byLine = new Map<number | undefined, Diagnostic[]>();
+			umlClass.diagnostics().forEach((d) => byLine.set(d.line, [...(byLine.get(d.line) ?? []), d]));
+			const lineDiagnostics = (line: number | undefined) => (line === undefined ? [] : byLine.get(line) ?? []);
+
+			const TEXT_ATTRS = {
+				fontSize,
+				textVerticalAnchor: "middle",
+				fill: defaultStyle.textColor,
+			};
 
 			const attrs: Record<string, any> = {};
 			const markup: joint.dia.MarkupJSON = [
 				{ tagName: "rect", selector: "body" },
 				{ tagName: "rect", selector: "nameRect" },
-				{ tagName: "text", selector: `name` },
-				{ tagName: "line", selector: `divider` },
 			];
 
-
-			let minWidth = this.size().width;
+			// --- Name block: stereotypes (small, centered) above the class name.
+			const stereotypeHeight = umlClass.stereotypes.length * gridSize;
+			const isAbstract = umlClass.stereotypes.some((s) => s.toLowerCase() === 'abstract');
 			let currentY = snapSize(
-				measureText(umlClass.name.value).height + get(diagramConfig).gridSize,
-				get(diagramConfig).gridSize * 2,
+				stereotypeHeight + measureText(umlClass.name.value).height + gridSize,
+				gridSize * 2,
 				Math.ceil
 			);
+			let minWidth = measureText(umlClass.name.value || 'Class').width + gridSize;
+
+			umlClass.stereotypes.forEach((stereotype, index) => {
+				const text = `«${stereotype}»`;
+				minWidth = Math.max(minWidth, measureText(text).width * 0.85 + gridSize);
+				attrs[`stereotype-${index}`] = {
+					text,
+					refX: '50%',
+					textAnchor: 'middle',
+					textVerticalAnchor: 'middle',
+					fontSize: fontSize * 0.85,
+					fontWeight: 400,
+					fill: defaultStyle.textColor,
+					y: gridSize / 2 + index * gridSize,
+				};
+				markup.push({ tagName: "text", selector: `stereotype-${index}` });
+			});
 
 			attrs["name"] = {
 				text: umlClass.name.value,
-				y: currentY / 2,
+				y: stereotypeHeight + (currentY - stereotypeHeight) / 2,
+				fontStyle: isAbstract ? 'italic' : 'normal',
+				...severityAttrs(umlClass.name.diagnostics),
 			};
+			markup.push({
+				tagName: "text",
+				selector: "name",
+				children: titleMarkup(umlClass.name.diagnostics),
+			});
+			markup.push({ tagName: "line", selector: "divider" });
 
 			attrs["nameRect"] = {
 				height: currentY,
@@ -98,47 +193,54 @@ export const JointJSClass = joint.dia.Element.define(
 				strokeWidth: this.attr('body/strokeWidth'),
 			}
 
-			minWidth = Math.max(minWidth, measureText(umlClass.name.value || 'Class').width + get(diagramConfig).gridSize)
 			if (umlClass.attributes.length === 0 && umlClass.operations.length === 0) {
-				currentY += get(diagramConfig).gridSize * 2;
+				currentY += gridSize * 2;
 			}
 
+			// --- Attributes
 			umlClass.attributes.forEach((attribute, index) => {
-				minWidth = Math.max(minWidth, measureText(attribute.toString()).width + get(diagramConfig).gridSize);
+				minWidth = Math.max(minWidth, measureText(attribute.toString()).width + gridSize);
 
-				const lineAttrs = { y: currentY + get(diagramConfig).gridSize, ...TEXT_ATTRS };
-
+				const lineAttrs = { y: currentY + gridSize, ...TEXT_ATTRS };
 				const newAttrs: Record<string, any> = {};
-
+				const lineProblems = lineDiagnostics(lines.attributes[index]);
 
 				if (attribute instanceof Attribute) {
 					newAttrs[`attribute-name-${index}`] = {
-						text: `${attribute.name.value}: `,
-						...lineAttrs
+						text: attribute.name.value,
+						...lineAttrs,
+						...severityAttrs(attribute.name.diagnostics),
+					};
+
+					// ":" is flagged together with a missing / malformed type
+					newAttrs[`attribute-colon-${index}`] = {
+						text: ": ",
+						...lineAttrs,
+						...severityAttrs(attribute.type.diagnostics),
 					};
 
 					newAttrs[`attribute-type-${index}`] = {
 						text: attribute.type.value,
 						fontWeight: 400,
-						...lineAttrs
+						...lineAttrs,
+						...severityAttrs(attribute.type.diagnostics),
 					};
 
-					let s = attribute.multiplicity.value.toString();
-					if (s) {
-						newAttrs[`attribute-multiplicity-${index}`] = {
-							text: ` ${s}`,
-							...lineAttrs
-						};
-					}
+					Object.assign(newAttrs, multiplicityAttrs(
+						`attribute-multiplicity-${index}`,
+						attribute.multiplicity.value.toString(),
+						attribute.multiplicity.diagnostics,
+						lineAttrs,
+					));
 
-					s = attribute.identifiers.map(({ value }) => value).join(" ")
-					if (s) {
-						newAttrs[`attribute-id-${index}`] = {
-							text: ` ${s}`,
+					attribute.identifiers.forEach((identifier, i) => {
+						newAttrs[`attribute-id-${index}-${i}`] = {
+							text: ` ${identifier.value}`,
 							fontStyle: "italic",
-							...lineAttrs
+							...lineAttrs,
+							...severityAttrs(identifier.diagnostics),
 						};
-					}
+					});
 				} else {
 					newAttrs[`attribute-text-${index}`] = {
 						text: attribute,
@@ -150,18 +252,20 @@ export const JointJSClass = joint.dia.Element.define(
 				Object.assign(attrs, newAttrs);
 
 				attrs[`attribute-${index}`] = {
-					x: get(diagramConfig).gridSize / 2,
+					x: gridSize / 2,
 					...lineAttrs
 				};
 
 				markup.push({
 					tagName: "text",
 					selector: `attribute-${index}`,
-					children: Object.keys(newAttrs)
-						.map((selector) => ({ tagName: "tspan", selector }))
+					children: [
+						...titleMarkup(lineProblems),
+						...Object.keys(newAttrs).map((selector) => ({ tagName: "tspan", selector })),
+					]
 				});
 
-				currentY += get(diagramConfig).gridSize * 2;
+				currentY += gridSize * 2;
 			});
 
 			attrs["divider"] = {
@@ -171,48 +275,59 @@ export const JointJSClass = joint.dia.Element.define(
 				visibility: umlClass.attributes.length > 0 && umlClass.operations.length > 0 ? "visible" : "hidden",
 			};
 
+			// --- Operations
 			umlClass.operations.forEach((operation, index) => {
-				minWidth = Math.max(minWidth, measureText(operation.toString()).width + get(diagramConfig).gridSize);
+				minWidth = Math.max(minWidth, measureText(operation.toString()).width + gridSize);
 
-				const lineAttrs = { y: currentY + get(diagramConfig).gridSize, ...TEXT_ATTRS };
-
+				const lineAttrs = { y: currentY + gridSize, ...TEXT_ATTRS };
 				const newAttrs: Record<string, any> = {};
+				const lineProblems = lineDiagnostics(lines.operations[index]);
 
 				if (operation instanceof Operation) {
+					const parenStyle = operation.parameters.some((p) => typeof p === "string") ? ERROR_ATTRS : {};
+
 					newAttrs[`operation-name-${index}`] = {
 						text: operation.name.value,
-						...lineAttrs
+						...lineAttrs,
+						...severityAttrs(operation.name.diagnostics),
 					};
 
-					newAttrs[`operation-lpar-${index}`] = { text: "(", ...lineAttrs };
+					newAttrs[`operation-lpar-${index}`] = { text: "(", ...lineAttrs, ...parenStyle };
 
 					operation.parameters.forEach((parameter, parameter_index) => {
+						if (parameter_index > 0) {
+							newAttrs[`operation-${index}-parameter-separator-${parameter_index}`] = {
+								text: ", ",
+								...lineAttrs
+							}
+						}
+
 						if (parameter instanceof Parameter) {
-							if (parameter_index > 0) {
-								newAttrs[`operation-${index}-parameter-separator-${parameter_index}`] = {
-									text: ", ",
-									...lineAttrs
-								}
+							newAttrs[`operation-${index}-parameter-name-${parameter_index}`] = {
+								text: parameter.name.value,
+								...lineAttrs,
+								...severityAttrs(parameter.name.diagnostics),
 							}
 
-							newAttrs[`operation-${index}-parameter-name-${parameter_index}`] = {
-								text: `${parameter.name.value}: `,
-								...lineAttrs
+							newAttrs[`operation-${index}-parameter-colon-${parameter_index}`] = {
+								text: ": ",
+								...lineAttrs,
+								...severityAttrs(parameter.type.diagnostics),
 							}
 
 							newAttrs[`operation-${index}-parameter-type-${parameter_index}`] = {
 								text: parameter.type.value,
 								fontWeight: 400,
-								...lineAttrs
+								...lineAttrs,
+								...severityAttrs(parameter.type.diagnostics),
 							}
 
-							const s = parameter.multiplicity.value.toString();
-							if (s) {
-								newAttrs[`operation-${index}-parameter-multiplicity-${parameter_index}`] = {
-									text: ` ${s}`,
-									...lineAttrs
-								};
-							}
+							Object.assign(newAttrs, multiplicityAttrs(
+								`operation-${index}-parameter-multiplicity-${parameter_index}`,
+								parameter.multiplicity.value.toString(),
+								parameter.multiplicity.diagnostics,
+								lineAttrs,
+							));
 						} else {
 							newAttrs[`operation-${index}-parameter-text-${parameter_index}`] = {
 								text: parameter,
@@ -222,41 +337,40 @@ export const JointJSClass = joint.dia.Element.define(
 						}
 					});
 
-					newAttrs[`operation-rpar-${index}`] = { text: ")", ...lineAttrs };
-
+					newAttrs[`operation-rpar-${index}`] = { text: ")", ...lineAttrs, ...parenStyle };
 
 					if (operation.type) {
 						newAttrs[`operation-type-separator-${index}`] = {
 							text: ": ",
-							...lineAttrs
+							...lineAttrs,
+							...severityAttrs(operation.type.diagnostics),
 						};
 
 						newAttrs[`operation-type-${index}`] = {
 							text: operation.type.value,
 							fontWeight: 400,
-							...lineAttrs
+							...lineAttrs,
+							...severityAttrs(operation.type.diagnostics),
 						};
 					}
 
 					if (operation.multiplicity) {
-						const s = operation.multiplicity.value.toString();
-						if (s) {
-							newAttrs[`operation-multiplicity-${index}`] = {
-								text: ` ${s}`,
-								...lineAttrs
-							};
-						}
+						Object.assign(newAttrs, multiplicityAttrs(
+							`operation-multiplicity-${index}`,
+							operation.multiplicity.value.toString(),
+							operation.multiplicity.diagnostics,
+							lineAttrs,
+						));
 					}
 
-					if (operation.identifiers) {
-						const s = operation.identifiers.map(({ value }) => value).join(" ")
-						if (s) {
-							newAttrs[`operation-id-${index}`] = {
-								text: ` ${s}`,
-								fontStyle: "italic", ...lineAttrs
-							};
-						}
-					}
+					operation.identifiers?.forEach((identifier, i) => {
+						newAttrs[`operation-id-${index}-${i}`] = {
+							text: ` ${identifier.value}`,
+							fontStyle: "italic",
+							...lineAttrs,
+							...severityAttrs(identifier.diagnostics),
+						};
+					});
 				} else {
 					newAttrs[`operation-text-${index}`] = {
 						text: operation,
@@ -268,23 +382,28 @@ export const JointJSClass = joint.dia.Element.define(
 				Object.assign(attrs, newAttrs);
 
 				attrs[`operation-${index}`] = {
-					x: get(diagramConfig).gridSize / 2,
+					x: gridSize / 2,
 					...lineAttrs
 				};
 
 				markup.push({
 					tagName: "text",
 					selector: `operation-${index}`,
-					children: Object.keys(newAttrs)
-						.map((selector) => ({ tagName: "tspan", selector }))
+					children: [
+						...titleMarkup(lineProblems),
+						...Object.keys(newAttrs).map((selector) => ({ tagName: "tspan", selector })),
+					]
 				});
 
-				currentY += get(diagramConfig).gridSize * 2;
+				currentY += gridSize * 2;
 			});
 
+			// The class never shrinks below its content nor below the anchors attached to it.
+			const anchors = anchorMinSize(this);
+			const current = this.size();
 			this.resize(
-				snapSize(minWidth, get(diagramConfig).gridSize * 2, Math.ceil),
-				snapSize(Math.max(currentY, this.size().height), get(diagramConfig).gridSize * 2, Math.ceil)
+				snapSize(Math.max(current.width, minWidth, anchors.width), gridSize * 2, Math.ceil),
+				snapSize(Math.max(current.height, currentY, anchors.height), gridSize * 2, Math.ceil)
 			);
 			this.attr(attrs);
 			this.set('markup', markup)

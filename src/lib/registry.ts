@@ -27,6 +27,7 @@ import { JointJSAssociation } from "./components/JointJS/JointJSAssociation";
 import { JointJSGeneralization } from "./components/JointJS/JointJSGeneralization";
 import ClassInspector from "./components/view/ClassInspector.svelte";
 import AssociationInspector from "./components/view/AssociationInspector.svelte";
+import WarningsPanel from "./components/view/WarningsPanel.svelte";
 
 /** Creates a blank element; used on double click on the paper, per editor mode. */
 export const elementFactories: Partial<Record<EditorMode, () => joint.dia.Element>> = {};
@@ -112,3 +113,6 @@ menuItems.push(
 	{ icon: Download, label: "Save project JSON", shortcut: "Ctrl + S", function: exportJSON },
 	{ icon: Image, label: "Export SVG", shortcut: "Ctrl + E", function: exportSVG },
 );
+
+// --- Feature A: validation ---
+panels.push(WarningsPanel);
